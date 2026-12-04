@@ -11957,7 +11957,7 @@ describe("Translator rule styles", () => {
       selectStyle: "-webkit-line-clamp: unset; max-height: none; height: auto;",
     };
 
-    test("keeps the username clamp and truncates the translation with an ellipsis", async () => {
+    test("keeps the username clamp and lets the translation flow inline", async () => {
       document.body.innerHTML =
         '<main id="root"><p class="seller-text--Rr2Y3EbB" style="-webkit-line-clamp: unset; max-height: none; height: auto;">静然幽香</p></main>';
       const host = document.querySelector(".seller-text--Rr2Y3EbB");
@@ -11976,15 +11976,16 @@ describe("Translator rule styles", () => {
       expect(
         document.querySelector(`.${Translator.KISS_CLASS.inner}`).textContent
       ).toBe("Chàng trai đến từ Hồng Bàng");
-      // 译文容器单行省略，不在窄列里逐字换行撑开布局。
-      expect(wrapper.style.whiteSpace).toBe("nowrap");
-      expect(wrapper.style.overflow).toBe("hidden");
-      expect(wrapper.style.textOverflow).toBe("ellipsis");
+      // 译文容器保持行内流动，不另起一行、不强制单行省略。
+      expect(wrapper.style.display).toBe("inline");
+      expect(wrapper.style.whiteSpace).toBe("");
+      expect(wrapper.style.overflow).toBe("");
+      expect(wrapper.style.textOverflow).toBe("");
       // 不触碰宿主的行高限制样式（扩展不再追加 selectStyle）。
       expect(host.style.cssText).toBe(styleBefore);
     });
 
-    test("keeps the product title clamp and the badge image in place", async () => {
+    test("keeps the product title clamp and the badge in place", async () => {
       document.body.innerHTML =
         '<main id="root"><span class="main-title--sMrtWSJa" style="-webkit-line-clamp: unset; max-height: none; height: auto;"><img class="" src="https://gw.alicdn.com/imgextra/i1/O1CN017BILHl1VNARooBnhe_!!6000000002640-2-tps-84-60.png" style="object-fit: contain; width: 33.6px; height: 24px; margin-right: 4.8px; align-self: center; position: relative; top: -1px; vertical-align: middle;">江湾ae61max 11月新品  双灯位磁轴代组铝壳满改</span></main>';
       const host = document.querySelector(".main-title--sMrtWSJa");
@@ -12001,15 +12002,23 @@ describe("Translator rule styles", () => {
         `.${Translator.KISS_CLASS.warpper}`
       );
       expect(wrapper).not.toBeNull();
-      expect(wrapper.style.textOverflow).toBe("ellipsis");
+      // 译文容器保持行内流动，不另起一行。
+      expect(wrapper.style.display).toBe("inline");
+      expect(wrapper.style.whiteSpace).toBe("");
       expect(host.style.cssText).toBe(styleBefore);
-      // 徽章图片仍在原位，未被译文容器动过。
-      const badge = host.querySelector("img");
-      expect(badge).not.toBeNull();
-      expect(badge.getAttribute("src")).toContain("O1CN017BILHl1VNARooBnhe");
+      // 徽章图已被换成 🚚，仍在原位，未被译文容器动过，且只出现一次。
+      expect(host.querySelector("img")).toBeNull();
+      const badges = host.querySelectorAll(
+        '[data-kiss-goofish-badge="free-shipping"]'
+      );
+      expect(badges).toHaveLength(1);
+      expect(badges[0].textContent).toBe("🚚");
+      expect(
+        document.querySelector(`.${Translator.KISS_CLASS.inner}`).textContent
+      ).toBe("Jiangwan ae61max November new dual-light magnetic-axis full mod");
     });
 
-    test("truncates the product title with an ellipsis in Translate Only mode", async () => {
+    test("shows the product title on two lines in Translate Only mode", async () => {
       document.body.innerHTML =
         '<main id="root"><span class="main-title--sMrtWSJa" style="-webkit-line-clamp: unset; max-height: none; height: auto;"><img class="" src="https://gw.alicdn.com/imgextra/i1/O1CN017BILHl1VNARooBnhe_!!6000000002640-2-tps-84-60.png" style="object-fit: contain; width: 33.6px; height: 24px; margin-right: 4.8px; align-self: center; position: relative; top: -1px; vertical-align: middle;">江湾ae61max 11月新品  双灯位磁轴代组铝壳满改</span></main>';
       const host = document.querySelector(".main-title--sMrtWSJa");
@@ -12026,19 +12035,24 @@ describe("Translator rule styles", () => {
         `.${Translator.KISS_CLASS.warpper}`
       );
       expect(wrapper).not.toBeNull();
-      // 仅译文模式也要单行省略，而不是把长译文截断在卡片边缘。
-      expect(wrapper.style.display).toBe("block");
-      expect(wrapper.style.whiteSpace).toBe("nowrap");
-      expect(wrapper.style.overflow).toBe("hidden");
-      expect(wrapper.style.textOverflow).toBe("ellipsis");
+      // 译文容器行内流动：和徽章图共用行，不把徽章图独自留在上一行；
+      // 也不再强制单行省略，标题可以显示 2 行。
+      expect(wrapper.style.display).toBe("inline");
+      expect(wrapper.style.whiteSpace).toBe("");
+      expect(wrapper.style.overflow).toBe("");
+      expect(wrapper.style.textOverflow).toBe("");
       expect(host.style.cssText).toBe(styleBefore);
-      // 徽章图片仍在原位，未被译文容器动过。
-      const badge = host.querySelector("img");
-      expect(badge).not.toBeNull();
-      expect(badge.getAttribute("src")).toContain("O1CN017BILHl1VNARooBnhe");
+      // 徽章图已被换成 🚚，仍在原位，且只出现一次。
+      const badges = host.querySelectorAll(
+        '[data-kiss-goofish-badge="free-shipping"]'
+      );
+      expect(badges).toHaveLength(1);
+      expect(badges[0].textContent).toBe("🚚");
+      // 徽章和译文容器是相邻的行内兄弟节点，共用第一行。
+      expect(badges[0].nextElementSibling).toBe(wrapper);
     });
 
-    test("replaces the free-return badge image with 🆓🔄 Free Return text", async () => {
+    test("replaces the free-return badge image with Free Return text", async () => {
       document.body.innerHTML =
         '<main id="root"><div class="price-row"><img class="" src="https://gw.alicdn.com/imgextra/i1/O1CN01IdADAH1ZMwenlz92N_!!6000000003181-2-tps-228-42.png" style="object-fit: contain; width: 91.2px; height: 16.8px; margin-right: 4.8px;"></div><p>商品描述</p></main>';
       createTranslator(GOOFISH_RULE);
@@ -12053,7 +12067,7 @@ describe("Translator rule styles", () => {
         '[data-kiss-goofish-badge="free-return"]'
       );
       expect(badge).not.toBeNull();
-      expect(badge.textContent).toBe("🆓🔄 Free Return");
+      expect(badge.textContent).toBe("Free Return");
       expect(badge.classList.contains("notranslate")).toBe(true);
       // 保持行内小标签布局，不撑开卡片。
       expect(badge.style.display).toBe("inline-block");
@@ -12130,6 +12144,225 @@ describe("Translator rule styles", () => {
       );
       expect(wrapper).not.toBeNull();
       expect(wrapper.style.textOverflow).toBe("");
+    });
+
+    // 徽章图去重：用一张非闲鱼徽章图，避免被 🚚 替换干扰，
+    // 只验证序列化还原出的克隆与原位原件的去重逻辑。
+    const DEDUP_IMG_SRC =
+      "https://gw.alicdn.com/imgextra/i1/O1CN01DEDUPTEST_!!6000000000000-2-tps-84-60.png";
+    const mockEchoPlaceholder = (englishText) =>
+      apiTranslate.mockImplementation(async (args) => {
+        const placeholder = args.text.match(/\{\{\d+\}\}/)?.[0] || "";
+        return {
+          trText: `${placeholder} ${englishText}`,
+          isSame: false,
+        };
+      });
+
+    test("shows a generic badge image exactly once in Translate Only mode", async () => {
+      document.body.innerHTML = `<main id="root"><span class="main-title--sMrtWSJa"><img class="" src="${DEDUP_IMG_SRC}" style="object-fit: contain; width: 33.6px; height: 24px; margin-right: 4.8px;">Z60pro 鼓版出售配件，配件齐全，需要什么留言</span></main>`;
+      const host = document.querySelector(".main-title--sMrtWSJa");
+      mockEchoPlaceholder(
+        "Z60pro Drum Edition sells accessories, all accessories, whatever you need, leave a message"
+      );
+      createTranslator({ ...GOOFISH_RULE, transOnly: "true" });
+      await flushAsync();
+
+      const inner = document.querySelector(`.${Translator.KISS_CLASS.inner}`);
+      expect(inner).not.toBeNull();
+      expect(inner.textContent).toContain(
+        "Z60pro Drum Edition sells accessories"
+      );
+      // 原件仍在原位，还原出的克隆被隐藏：页面上只渲染一张徽章图。
+      const visibleImgs = Array.from(host.querySelectorAll("img")).filter(
+        (img) => img.style.display !== "none"
+      );
+      expect(visibleImgs).toHaveLength(1);
+      expect(visibleImgs[0].parentNode).toBe(host);
+      const clone = inner.querySelector("img");
+      expect(clone).not.toBeNull();
+      expect(clone.style.display).toBe("none");
+    });
+
+    test("shows a generic badge image exactly once in bilingual mode", async () => {
+      document.body.innerHTML = `<main id="root"><span class="main-title--sMrtWSJa"><img class="" src="${DEDUP_IMG_SRC}" style="object-fit: contain; width: 33.6px; height: 24px; margin-right: 4.8px;">Z60pro 鼓版出售配件，配件齐全，需要什么留言</span></main>`;
+      const host = document.querySelector(".main-title--sMrtWSJa");
+      mockEchoPlaceholder(
+        "Z60pro Drum Edition sells accessories, all accessories, whatever you need, leave a message"
+      );
+      createTranslator(GOOFISH_RULE);
+      await flushAsync();
+
+      const inner = document.querySelector(`.${Translator.KISS_CLASS.inner}`);
+      expect(inner).not.toBeNull();
+      expect(inner.textContent).toContain(
+        "Z60pro Drum Edition sells accessories"
+      );
+      // 原件在原位仍可见，还原出的克隆被隐藏：页面上只渲染一张徽章图。
+      const visibleImgs = Array.from(host.querySelectorAll("img")).filter(
+        (img) => img.style.display !== "none"
+      );
+      expect(visibleImgs).toHaveLength(1);
+      expect(visibleImgs[0].parentNode).toBe(host);
+      const clone = inner.querySelector("img");
+      expect(clone).not.toBeNull();
+      expect(clone.style.display).toBe("none");
+      // 双语模式原文仍在。
+      expect(host.textContent).toContain("Z60pro 鼓版出售配件");
+    });
+
+    test("keeps the image clone when it is nested inside a moved member", async () => {
+      document.body.innerHTML = `<main id="root"><span class="main-title--sMrtWSJa"><b><img class="" src="${DEDUP_IMG_SRC}" style="object-fit: contain; width: 33.6px; height: 24px;"></b>Z60pro 鼓版出售配件</span></main>`;
+      const host = document.querySelector(".main-title--sMrtWSJa");
+      mockEchoPlaceholder("Z60pro Drum Edition sells accessories");
+      createTranslator({ ...GOOFISH_RULE, transOnly: "true" });
+      await flushAsync();
+
+      const inner = document.querySelector(`.${Translator.KISS_CLASS.inner}`);
+      expect(inner).not.toBeNull();
+      expect(inner.textContent).toContain(
+        "Z60pro Drum Edition sells accessories"
+      );
+      // <b> 随原文移入备份模板，原件不可见：inner 里的克隆是唯一的可见副本。
+      const imgs = Array.from(host.querySelectorAll("img"));
+      expect(imgs).toHaveLength(1);
+      expect(imgs[0].closest(`.${Translator.KISS_CLASS.inner}`)).not.toBeNull();
+      expect(imgs[0].style.display).not.toBe("none");
+    });
+
+    test("restores the image clone when switching to Translate Only mode", async () => {
+      document.body.innerHTML = `<main id="root"><span class="main-title--sMrtWSJa"><img class="" src="${DEDUP_IMG_SRC}" style="object-fit: contain; width: 33.6px; height: 24px; margin-right: 4.8px;">Z60pro 鼓版出售配件，配件齐全，需要什么留言</span></main>`;
+      const host = document.querySelector(".main-title--sMrtWSJa");
+      mockEchoPlaceholder(
+        "Z60pro Drum Edition sells accessories, all accessories, whatever you need, leave a message"
+      );
+      const translator = createTranslator({
+        ...GOOFISH_RULE,
+        wrapOriginal: "true",
+      });
+      await flushAsync();
+
+      const inner = document.querySelector(`.${Translator.KISS_CLASS.inner}`);
+      const clone = inner.querySelector("img");
+      expect(clone).not.toBeNull();
+      const visibleImgs = () =>
+        Array.from(host.querySelectorAll("img")).filter(
+          (img) => img.style.display !== "none"
+        );
+      // 双语模式：原件在原文包装器里可见，克隆被隐藏，整卡只显示一张图。
+      expect(clone.style.display).toBe("none");
+      expect(visibleImgs()).toHaveLength(1);
+      expect(visibleImgs()[0]).not.toBe(clone);
+
+      // 切到仅译文：原文包装器（含原件）移入备份模板，克隆恢复显示。
+      translator.updateRule({ transOnly: "true" });
+      await flushAsync();
+      expect(clone.style.display).not.toBe("none");
+      expect(visibleImgs()).toHaveLength(1);
+      expect(visibleImgs()[0]).toBe(clone);
+
+      // 切回双语：原件回到原位，克隆重新隐藏。
+      translator.updateRule({ transOnly: "false" });
+      await flushAsync();
+      expect(clone.style.display).toBe("none");
+      expect(visibleImgs()).toHaveLength(1);
+      expect(visibleImgs()[0]).not.toBe(clone);
+    });
+
+    test("replaces the free-shipping badge image with 🚚", async () => {
+      document.body.innerHTML =
+        '<main id="root"><span class="main-title--sMrtWSJa"><img class="" src="https://gw.alicdn.com/imgextra/i1/O1CN017BILHl1VNARooBnhe_!!6000000002640-2-tps-84-60.png" style="object-fit: contain; width: 33.6px; height: 24px; margin-right: 4.8px; align-self: center; position: relative; top: -1px; vertical-align: middle;">Z60pro 鼓版出售配件</span></main>';
+      apiTranslate.mockImplementation(async () => ({
+        trText: "Z60pro Drum Edition sells accessories",
+        isSame: false,
+      }));
+      createTranslator(GOOFISH_RULE);
+      await flushAsync();
+
+      expect(
+        document.querySelector(
+          'img[src="https://gw.alicdn.com/imgextra/i1/O1CN017BILHl1VNARooBnhe_!!6000000002640-2-tps-84-60.png"]'
+        )
+      ).toBeNull();
+      const badges = document.querySelectorAll(
+        '[data-kiss-goofish-badge="free-shipping"]'
+      );
+      expect(badges).toHaveLength(1);
+      expect(badges[0].textContent).toBe("🚚");
+      expect(badges[0].classList.contains("notranslate")).toBe(true);
+      expect(badges[0].style.display).toBe("inline-block");
+      expect(badges[0].style.marginRight).toBe("4.8px");
+      expect(
+        document.querySelector(`.${Translator.KISS_CLASS.inner}`).textContent
+      ).toBe("Z60pro Drum Edition sells accessories");
+    });
+
+    test("leaves the free-shipping badge image alone without keepLineClamp", async () => {
+      document.body.innerHTML =
+        '<main id="root"><span class="main-title--sMrtWSJa"><img class="" src="https://gw.alicdn.com/imgextra/i1/O1CN017BILHl1VNARooBnhe_!!6000000002640-2-tps-84-60.png" style="object-fit: contain; width: 33.6px; height: 24px; margin-right: 4.8px;">Z60pro 鼓版出售配件</span></main>';
+      createTranslator({
+        fromLang: "zh-CN",
+        toLang: "en",
+        keepLineClamp: "false",
+      });
+      await flushAsync();
+
+      expect(
+        document.querySelector(
+          'img[src="https://gw.alicdn.com/imgextra/i1/O1CN017BILHl1VNARooBnhe_!!6000000002640-2-tps-84-60.png"]'
+        )
+      ).not.toBeNull();
+      expect(
+        document.querySelector('[data-kiss-goofish-badge="free-shipping"]')
+      ).toBeNull();
+    });
+
+    test("keeps the host's own 2-line clamp", async () => {
+      document.body.innerHTML =
+        '<main id="root"><span class="main-title--sMrtWSJa" style="-webkit-line-clamp: 2; max-height: 48px;">Z60pro 鼓版出售配件，配件齐全，需要什么留言</span></main>';
+      const host = document.querySelector(".main-title--sMrtWSJa");
+      const styleBefore = host.style.cssText;
+      apiTranslate.mockImplementation(async () => ({
+        trText: "Z60pro Drum Edition sells accessories",
+        isSame: false,
+      }));
+      createTranslator({ ...GOOFISH_RULE, transOnly: "true" });
+      await flushAsync();
+
+      const wrapper = document.querySelector(
+        `.${Translator.KISS_CLASS.warpper}`
+      );
+      expect(wrapper).not.toBeNull();
+      expect(wrapper.style.display).toBe("inline");
+      expect(wrapper.style.whiteSpace).toBe("");
+      // 沿用宿主自己的 2 行限制，不动宿主样式。
+      expect(host.style.cssText).toBe(styleBefore);
+      // 注意：jsdom 的 cssText 会丢弃 -webkit-line-clamp，
+      // 用行内 style 属性原文断言。
+      expect(host.getAttribute("style")).toContain("-webkit-line-clamp: 2");
+    });
+
+    test("applies a 2-line fallback when the host has no line clamp", async () => {
+      document.body.innerHTML =
+        '<main id="root"><span class="main-title--sMrtWSJa">Z60pro 鼓版出售配件，配件齐全，需要什么留言</span></main>';
+      const host = document.querySelector(".main-title--sMrtWSJa");
+      apiTranslate.mockImplementation(async () => ({
+        trText: "Z60pro Drum Edition sells accessories",
+        isSame: false,
+      }));
+      createTranslator({ ...GOOFISH_RULE, transOnly: "true" });
+      await flushAsync();
+
+      const wrapper = document.querySelector(
+        `.${Translator.KISS_CLASS.warpper}`
+      );
+      expect(wrapper).not.toBeNull();
+      expect(wrapper.style.display).toBe("inline");
+      expect(wrapper.style.whiteSpace).toBe("");
+      expect(host.style.getPropertyValue("line-clamp")).toBe("2");
+      // -webkit-line-clamp 同时也被设置（真实浏览器需要），
+      // 但 jsdom 会丢弃该属性，这里无法断言。
+      expect(host.style.overflow).toBe("hidden");
     });
   });
 

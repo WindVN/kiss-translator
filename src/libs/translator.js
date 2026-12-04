@@ -101,11 +101,17 @@ const SELLER_CREDIT_BADGE_SOURCES = ["卖家信用极好"];
 const SELLER_CREDIT_BADGE_TRANSLATION = "The seller has excellent credit";
 
 // 闲鱼“描述不符包邮退”徽章是图片文字，文本翻译无法处理：
-// 把这张固定徽章图换成 🆓🔄 Free Return 文字，保持行内布局。
+// 把这张固定徽章图换成 Free Return 文字，保持行内布局。
 // 只认这一张固定徽章图，不做通用图片替换。
 const GOOFISH_FREE_RETURN_BADGE_SRC =
   "https://gw.alicdn.com/imgextra/i1/O1CN01IdADAH1ZMwenlz92N_!!6000000003181-2-tps-228-42.png";
-const GOOFISH_FREE_RETURN_BADGE_TEXT = "🆓🔄 Free Return";
+const GOOFISH_FREE_RETURN_BADGE_TEXT = "Free Return";
+
+// 闲鱼“包邮”徽章同样是图片文字，文本翻译无法处理：
+// 把这张固定徽章图换成 🚚，保持行内布局。
+// 只认这一张固定徽章图，不做通用图片替换。
+const GOOFISH_FREE_SHIPPING_BADGE_SRC =
+  "https://gw.alicdn.com/imgextra/i1/O1CN017BILHl1VNARooBnhe_!!6000000002640-2-tps-84-60.png";
 
 // HTML 空元素：本身不能承载文本内容，隐藏原文时应留在原位，
 // 否则仅译文模式会把标题前的徽章图等布局元素一并藏掉。
@@ -799,6 +805,45 @@ export class Translator {
     } catch (err) {
       logger.child("translator").warn("append rule style error", label, err);
     }
+  }
+
+  // 宿主已有的行数限制（计算样式或行内样式），没有返回 0。
+  #getHostLineClamp(hostNode) {
+    const read = (decl) => {
+      if (!decl?.getPropertyValue) return 0;
+      const raw =
+        decl.getPropertyValue("-webkit-line-clamp") ||
+        decl.getPropertyValue("line-clamp") ||
+        "";
+      const lines = parseInt(raw, 10);
+      return Number.isFinite(lines) && lines > 0 ? lines : 0;
+    };
+    try {
+      const view = hostNode.ownerDocument?.defaultView;
+      if (view?.getComputedStyle) {
+        const lines = read(view.getComputedStyle(hostNode));
+        if (lines) return lines;
+      }
+    } catch {
+      // 计算样式不可用时回落到行内样式
+    }
+    const inlineLines = read(hostNode.style);
+    if (inlineLines) return inlineLines;
+    // 某些环境（如 jsdom）的 CSSOM 会丢弃 -webkit-line-clamp，
+    // 直接读行内 style 属性原文。
+    const raw = hostNode.getAttribute?.("style") || "";
+    const match = /(?:^|;)\s*(?:-webkit-)?line-clamp\s*:\s*(\d+)/.exec(raw);
+    const lines = match ? parseInt(match[1], 10) : 0;
+    return Number.isFinite(lines) && lines > 0 ? lines : 0;
+  }
+
+  // 宿主行内样式显式写过 line-clamp（哪怕是 unset）时不动它：
+  // 那是站点或扩展先前有意取消限制的意思，回落值不应覆盖。
+  // 直接读行内 style 属性原文：某些环境的 CSSOM 会丢弃 -webkit-line-clamp，
+  // 用 cssText 判断会漏掉已有的显式声明。
+  #hasExplicitLineClamp(hostNode) {
+    const raw = hostNode.getAttribute?.("style") || "";
+    return /(?:^|;)\s*(?:-webkit-)?line-clamp\s*:/.test(raw);
   }
 
   #isBlockNode(node) {
@@ -3115,6 +3160,7 @@ export class Translator {
       this.#startObserveNode(node)
     );
     this.#replaceGoofishFreeReturnBadges(rootNode);
+    this.#replaceGoofishFreeShippingBadges(rootNode);
   }
 
   // 闲鱼“描述不符包邮退”徽章以图片形式嵌在商品卡片里，文本翻译覆盖不到：
@@ -3150,6 +3196,43 @@ export class Translator {
         text.style.borderRadius = "2px";
         text.style.padding = "0 4px";
         text.style.whiteSpace = "nowrap";
+        text.style.verticalAlign = "middle";
+        if (img.style.marginRight) {
+          text.style.marginRight = img.style.marginRight;
+        }
+        img.replaceWith(text);
+      });
+    });
+  }
+
+  // 闲鱼“包邮”徽章同样以图片形式嵌在商品标题里，文本翻译覆盖不到：
+  // 把这张固定徽章图换成 🚚，保持行内布局。只在闲鱼规则
+  // （keepLineClamp）生效的页面上处理，且只认上面那一张固定图。
+  // 替换是幂等的：换过的图已不在文档里，下一次扫描找不到它；
+  // 但替换本身会触发一次子节点变更，所以用 withIgnoredMutations
+  // 屏蔽掉，避免观察器把它当成新内容再扫一遍。
+  // 注意：还原/关闭翻译时不恢复原图，刷新页面后才会重新替换。
+  #replaceGoofishFreeShippingBadges(rootNode) {
+    if (this.#rule.keepLineClamp !== "true") return;
+    if (typeof rootNode?.querySelectorAll !== "function") return;
+    const badges = rootNode.querySelectorAll(
+      `img[src="${GOOFISH_FREE_SHIPPING_BADGE_SRC}"]`
+    );
+    if (!badges.length) return;
+    const parents = [...badges]
+      .map((img) => img.parentNode)
+      .filter((parent) => parent instanceof Node);
+    this.#withIgnoredMutations(parents, () => {
+      badges.forEach((img) => {
+        if (!img.isConnected) return;
+        const text = document.createElement("span");
+        text.className = "notranslate";
+        text.dataset.kissGoofishBadge = "free-shipping";
+        text.textContent = "🚚";
+        // 按原图的尺寸还原成行内标记：约 34x24px 的徽章位置。
+        text.style.display = "inline-block";
+        text.style.fontSize = "16px";
+        text.style.lineHeight = "24px";
         text.style.verticalAlign = "middle";
         if (img.style.marginRight) {
           text.style.marginRight = img.style.marginRight;
@@ -4377,6 +4460,8 @@ export class Translator {
           if (hideOrigin) {
             this.#removeOriginal(translationData, wrapper);
           }
+          // 原文空元素仍在原位时，还原进译文的同名克隆会造成重复显示。
+          this.#syncDedupedMedia(wrapper);
 
           // 覆盖模式下按原文盒子自适应字号；仍放不下时截断并保留悬浮/点击展开。
           if (!options.touch && this.#rule.transOverlay === "true") {
@@ -4385,12 +4470,23 @@ export class Translator {
 
           // 附加样式
           // 保留站点行数限制时不清除宿主的行高限制，让站点的 line-clamp/省略号
-          // 继续生效；译文容器同样单行省略，避免译文在窄列里逐字换行撑开布局。
+          // 继续生效。译文容器必须保持行内流动、和徽章图共用行：
+          // 一旦设成 block，徽章图会独自占一行、译文被挤到下一行。
+          // 行数限制沿用宿主自身的 line-clamp；宿主没有显式限制时回落到 2 行。
           if (keepLineClamp === "true") {
-            wrapper.style.display = "block";
-            wrapper.style.whiteSpace = "nowrap";
-            wrapper.style.overflow = "hidden";
-            wrapper.style.textOverflow = "ellipsis";
+            wrapper.style.display = "inline";
+            wrapper.style.margin = "";
+            wrapper.style.whiteSpace = "";
+            wrapper.style.overflow = "";
+            wrapper.style.textOverflow = "";
+            if (
+              !this.#getHostLineClamp(hostNode) &&
+              !this.#hasExplicitLineClamp(hostNode)
+            ) {
+              hostNode.style.setProperty("-webkit-line-clamp", "2");
+              hostNode.style.setProperty("line-clamp", "2");
+              hostNode.style.overflow = "hidden";
+            }
           } else {
             this.#appendCssText(hostNode, selectStyle, "selectStyle");
           }
@@ -5396,13 +5492,16 @@ overflow-wrap: anywhere !important;`;
     // 只移走能承载原文的单元：文本节点与非空元素。
     // 空元素（img、br 等）是布局的一部分，留在原位，
     // 否则仅译文模式会把标题前的徽章图一并藏掉。
+    // 扩展替换徽章的 span（data-kiss-goofish-badge）同样是布局元素：
+    // 它代替了原来的徽章图，移走会让徽章在仅译文模式下消失。
     // 这里按标签判断，不按 textContent 是否为空：
     // 公式等容器元素（如 .MathJax）在文本被清空后仍须随原文一起隐藏。
     return nodes.filter(
       (node) =>
         node.nodeType === Node.TEXT_NODE ||
         (node.nodeType === Node.ELEMENT_NODE &&
-          !VOID_ELEMENT_TAGS.has(node.tagName))
+          !VOID_ELEMENT_TAGS.has(node.tagName) &&
+          !node.hasAttribute?.("data-kiss-goofish-badge"))
     );
   }
 
@@ -5523,6 +5622,81 @@ overflow-wrap: anywhere !important;`;
     }
   }
 
+  // 还原的 img/svg 占位克隆去重：原文里的空元素（徽章图等）在仅译文模式下
+  // 仍留在原位，同时序列化时又被当成占位符还原进译文里，导致同一张图
+  // 显示两次。原件仍在页面上可见时隐藏克隆（而不是删掉），
+  // 这样切换回双语、原件被移入备份模板时可以再恢复显示；
+  // 原件已不可见（被移入备份模板）时保留克隆作为唯一的可见副本。
+  #syncDedupedMedia(wrapper) {
+    const inner = wrapper.querySelector(`.${Translator.KISS_CLASS.inner}`);
+    if (!inner) return;
+    const data = this.#translationNodes.get(wrapper);
+    if (!data) return;
+    const clones = Array.from(inner.querySelectorAll("img, svg"));
+    if (!clones.length) return;
+    // 原件清单：节点组里的空元素（顶层成员及其嵌套成员），按文档顺序。
+    const originals = [];
+    const collect = (node) => {
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      if (node.tagName === "IMG" || node.tagName === "SVG") {
+        originals.push(node);
+        return;
+      }
+      node.childNodes.forEach(collect);
+    };
+    data.nodes.forEach(collect);
+    if (!originals.length) return;
+    const used = new Set();
+    clones.forEach((clone) => {
+      const original = this.#findMediaOriginal(clone, originals, used);
+      if (!original) return;
+      used.add(original);
+      if (this.#isMediaRenderedInPlace(original, wrapper)) {
+        if (clone.style.display !== "none") {
+          clone.setAttribute(
+            "data-kiss-dedup-display",
+            clone.style.display || ""
+          );
+        }
+        clone.style.display = "none";
+        clone.setAttribute("data-kiss-dedup-hidden", "true");
+      } else if (clone.getAttribute("data-kiss-dedup-hidden") === "true") {
+        clone.style.display =
+          clone.getAttribute("data-kiss-dedup-display") || "";
+        clone.removeAttribute("data-kiss-dedup-hidden");
+        clone.removeAttribute("data-kiss-dedup-display");
+      }
+    });
+  }
+
+  // 按 src（图片）把还原出的克隆配对到原件；同 src 有多个时按顺序消耗，
+  // 配对不上时按标签名取第一个未用的原件。
+  #findMediaOriginal(clone, originals, used) {
+    if (clone.tagName === "IMG") {
+      const src = clone.getAttribute("src");
+      const bySrc = originals.find(
+        (original) =>
+          !used.has(original) &&
+          original.tagName === "IMG" &&
+          original.getAttribute("src") === src
+      );
+      if (bySrc) return bySrc;
+    }
+    return originals.find(
+      (original) => !used.has(original) && original.tagName === clone.tagName
+    );
+  }
+
+  // 原件是否仍在页面上真实渲染：移入 <template> 备份后根节点不再是文档，
+  // 被行内样式隐藏时也一样不可见；这两种情况克隆是唯一的可见副本。
+  #isMediaRenderedInPlace(original, wrapper) {
+    if (!original.isConnected) return false;
+    if (original.getRootNode() !== original.ownerDocument) return false;
+    if (wrapper.contains(original)) return false;
+    if (isInInlineHidden(original)) return false;
+    return true;
+  }
+
   // 切换译文和双语显示
   #toggleTranslationOnly(node, transOnly) {
     this.#findTranslationWrappers(node).forEach((el) => {
@@ -5551,6 +5725,8 @@ overflow-wrap: anywhere !important;`;
         });
         this.#translationNodes.set(el, { ...data, isHide: false });
       }
+      // 原件随模式切换在原位与备份模板之间移动，克隆的显隐要跟着同步。
+      this.#syncDedupedMedia(el);
     });
   }
 
