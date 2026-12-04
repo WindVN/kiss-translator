@@ -3313,9 +3313,9 @@ describe("FileTranslatePage (M2 UI)", () => {
     // 首次导出包含已翻译的中文状态
     expect(firstCallArgs[1]["OEBPS/ch1.xhtml"]?.status).toBe("done");
 
-    // 2. 切换目标语言为日语 "ja"
+    // 2. 切换目标语言为日语 "ja"（从默认英文出发）
     const inputs = Array.from(container.querySelectorAll("input"));
-    const toLangInput = inputs.find((i) => i.value === "zh-CN");
+    const toLangInput = inputs.find((i) => i.value === "en");
     expect(toLangInput).toBeDefined();
 
     await act(async () => {
@@ -3480,7 +3480,7 @@ describe("FileTranslatePage (M2 UI)", () => {
           return field?.querySelector("input")?.value;
         };
         expect(valueFor("源语言")).toBe("auto");
-        expect(valueFor("目标语言")).toBe(partial.toLang || "zh-CN");
+        expect(valueFor("目标语言")).toBe(partial.toLang || "en");
         expect(valueFor("翻译服务")).toBe(
           partial.apiSlug || partial.apiSlugs?.[0] || "Microsoft"
         );

@@ -1033,7 +1033,7 @@ export default class TranslatorManager {
     const { contextMenuType, uiLang } = this._translator.setting;
     if (contextMenuType === 0) return;
 
-    const i18n = newI18n(uiLang || "zh");
+    const i18n = newI18n(uiLang || "en");
 
     this.#menuCommandIds = [
       GM.registerMenuCommand?.(

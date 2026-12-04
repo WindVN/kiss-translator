@@ -189,7 +189,7 @@ export class YouTubeCaptionProvider {
         setting.onSubtitlePositionChange?.(positionRatio);
       },
     };
-    this.#i18n = newI18n(setting.uiLang || "zh");
+    this.#i18n = newI18n(setting.uiLang || "en");
     this.#playerUi = new YouTubePlayerUi({
       getSetting: () => this.#setting,
       getMenuProps: () => this.#getMenuProps(),

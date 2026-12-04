@@ -94,6 +94,12 @@ const PARAGRAPH_METADATA_SELECTOR = "script, style, template";
 // 判定“这次按住在翻译触发前就已经在移动”的最小位移 (CSS 像素)。
 // 用于区分两种按住：一按下就开始移动（本意是拖拽/手势）与按住不动、
 // 看到译文之后才移动（本意就是翻译）。取 3px 以排除像素级抖动噪声。
+// 闲鱼卖家信用徽章：原文是这句固定徽章文案时，译文只显示 ✅，
+// 避免整句译文把徽章撑开。按原文匹配，因此对任意目标语言都生效；
+// 若译文恰好就是这句英文，也同样折叠为 ✅。
+const SELLER_CREDIT_BADGE_SOURCES = ["卖家信用极好"];
+const SELLER_CREDIT_BADGE_TRANSLATION = "The seller has excellent credit";
+
 const MOUSE_HOLD_MOVING_FLOOR = 3;
 
 /**
@@ -1659,7 +1665,15 @@ export class Translator {
         this.#init();
       }
       if (!hasMouseHoverTrigger && foundNode) {
-        this.#toggleTargetNode(foundNode);
+        // 纯悬停模式只翻译未翻译的节点：已翻译的节点不再切换还原，
+        // 否则鼠标划过已翻译的页面会把译文逐段擦掉。
+        // 气泡模式除外：它只展示悬浮气泡，不改动页面译文。
+        if (
+          this.#isMouseHoverBubbleMode() ||
+          !this.#processedNodes.has(foundNode)
+        ) {
+          this.#toggleTargetNode(foundNode);
+        }
       } else if (!foundNode && this.#isMouseHoverBubbleMode()) {
         this.#hideHoverBubble();
       }
@@ -3683,7 +3697,7 @@ export class Translator {
 
   // 创建带错误信息浮层的重试按钮，浮层内支持直接复制错误内容
   #createRetryErrorNode(errorText, onRetry) {
-    const i18n = newI18n(this.#setting.uiLang || "zh");
+    const i18n = newI18n(this.#setting.uiLang || "en");
     const copyText = i18n("copy", "Copy");
     const isDarkMode =
       this.#setting.darkMode === "dark" ||
@@ -3910,6 +3924,18 @@ export class Translator {
   // 翻译内联节点
   // options.blockDisplay 为 true 时（按住鼠标左键触发），译文以独立块的形式
   // 显示在原文下方，并留出上下间距（margin: 8px 0），便于对照阅读。
+  // 卖家信用徽章文案折叠为 ✅：原文是徽章固定文案，或译文恰好就是这句英文时，
+  // 返回 ✅，否则原样返回译文。只针对这一句徽章文案，不做通用查找替换。
+  #replaceSellerCreditBadge(sourceText, translatedText) {
+    if (SELLER_CREDIT_BADGE_SOURCES.includes(sourceText.trim())) {
+      return "✅";
+    }
+    if (translatedText.trim() === SELLER_CREDIT_BADGE_TRANSLATION) {
+      return "✅";
+    }
+    return translatedText;
+  }
+
   async #translateNodeGroup(nodes, hostNode, deLang, options = {}) {
     if (options.valid && !options.valid()) return;
     if (isInInlineHidden(hostNode)) return;
@@ -3924,6 +3950,7 @@ export class Translator {
       termsStyle,
       textExtStyle,
       selectStyle,
+      keepLineClamp,
       parentStyle,
       grandStyle,
       // detectRemote,
@@ -4188,7 +4215,9 @@ export class Translator {
             `:scope > br, :scope > .${Translator.KISS_CLASS.space}`
           );
           if (separator) separator.hidden = hideOrigin;
-          renderTranslatedText(translatedText);
+          renderTranslatedText(
+            this.#replaceSellerCreditBadge(processedString, translatedText)
+          );
 
           let originalWrapper = null;
           if (wrapOriginal === "true") {
@@ -4211,7 +4240,16 @@ export class Translator {
           }
 
           // 附加样式
-          this.#appendCssText(hostNode, selectStyle, "selectStyle");
+          // 保留站点行数限制时不清除宿主的行高限制，让站点的 line-clamp/省略号
+          // 继续生效；译文容器同样单行省略，避免译文在窄列里逐字换行撑开布局。
+          if (keepLineClamp === "true") {
+            wrapper.style.display = "block";
+            wrapper.style.whiteSpace = "nowrap";
+            wrapper.style.overflow = "hidden";
+            wrapper.style.textOverflow = "ellipsis";
+          } else {
+            this.#appendCssText(hostNode, selectStyle, "selectStyle");
+          }
           this.#appendCssText(parentNode, parentStyle, "parentStyle");
           this.#appendCssText(
             parentNode?.parentElement,
@@ -4356,7 +4394,7 @@ export class Translator {
       highlight.textContent ||
       ""
     ).trim();
-    const i18n = newI18n(this.#setting.uiLang || "zh");
+    const i18n = newI18n(this.#setting.uiLang || "en");
     const currentRunId = ++this.#hoverBubbleRunId;
     this.#hoverBubbleTarget = highlight;
     this.#showFavoriteBubble(

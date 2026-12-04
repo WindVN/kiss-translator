@@ -314,7 +314,7 @@ describe("EPUB 翻译流水线单元测试", () => {
     expect(ch1).toContain("kt-epub-footer");
     expect(ch1).toContain("https://github.com/fishjar/kiss-translator");
     expect(ch1).toContain(
-      '由 <a href="https://github.com/fishjar/kiss-translator">KISS Translator</a> 制作'
+      'Made by <a href="https://github.com/fishjar/kiss-translator">KISS Translator</a>'
     );
   });
 

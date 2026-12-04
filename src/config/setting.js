@@ -160,7 +160,7 @@ export const DEFAULT_TRANBOX_SETTING = {
   singleWordNoTrans: false, // 划词为单个单词时是否仅查询词典，不请求整句翻译服务
   autoFavWord: false, // 打开划词翻译框时自动收藏英文单词
   fromLang: "auto",
-  toLang: "zh-CN",
+  toLang: "en",
   toLang2: "en", // 第二目标语言，用于自动反向互译
   promptSlug: "", // 划词翻译提示词，默认为空（跟随接口）
   ttsApiSlug: "", // 云端朗读服务；空字符串使用系统朗读
@@ -214,7 +214,7 @@ export const DEFAULT_SUBTITLE_SETTING = {
   preTrans: 90, // 字幕翻译提前发送的时长 (毫秒)，防止接口网络延迟导致字幕不同步
   throttleTrans: 30, // 节流延迟：两次翻译请求的最小时间间隔 (毫秒)
   // fromLang: "en",
-  toLang: "zh-CN", // 字幕译文的目标语言
+  toLang: "en", // 字幕译文的目标语言
   autoTranslate: true, // 是否在获取并解析视频字幕后立即启动翻译
   asrApiSlug: "-", // YouTube 音频识别服务，默认不启用
   youtubeShortsSubtitlePanelWidth: 520,
@@ -257,7 +257,7 @@ export const DEFAULT_SUBRULES_LIST = [
   },
 ];
 
-export const DEFAULT_MOUSEHOVER_KEY = ["ControlLeft"]; // 默认触发悬停翻译的触发按键 (左 Ctrl 键)
+export const DEFAULT_MOUSEHOVER_KEY = []; // 默认不设触发按键：悬停即直接翻译；如需按键触发，在设置里自行配置
 export const OPT_MOUSE_HOVER_DISPLAY_BILINGUAL = "bilingual"; // 鼠标悬停翻译：把译文插入页面形成双语对照
 export const OPT_MOUSE_HOVER_DISPLAY_BUBBLE = "bubble"; // 鼠标悬停翻译：用悬浮气泡展示译文，不改变页面布局
 export const OPT_MOUSE_HOVER_TRANS_PARAGRAPH = "paragraph"; // 按住按键触发时只翻译鼠标所在当前段
@@ -301,7 +301,7 @@ export const DEFAULT_MOUSE_HOVER_SETTING = {
 export const DEFAULT_FILE_TRANSLATE_SETTING = {
   pdf: {
     fromLang: "auto",
-    toLang: "zh-CN",
+    toLang: "en",
     apiSlug: OPT_TRANS_MICROSOFT,
     promptSlug: "",
     textStyle: "style_none",
@@ -318,14 +318,14 @@ export const DEFAULT_FILE_TRANSLATE_SETTING = {
   txt: {
     apiSlug: OPT_TRANS_MICROSOFT,
     fromLang: "auto",
-    toLang: "zh-CN",
+    toLang: "en",
     promptSlug: "",
     textStyle: "style_none",
   },
   image: {
     apiSlug: OPT_TRANS_MICROSOFT,
     fromLang: "auto",
-    toLang: "zh-CN",
+    toLang: "en",
     promptSlug: "",
     vlmPromptSlug: "",
     recognitionService: null,
@@ -335,14 +335,14 @@ export const DEFAULT_FILE_TRANSLATE_SETTING = {
   markdown: {
     apiSlug: OPT_TRANS_MICROSOFT,
     fromLang: "auto",
-    toLang: "zh-CN",
+    toLang: "en",
     promptSlug: "",
     textStyle: "style_none",
   },
   epub: {
     apiSlug: OPT_TRANS_MICROSOFT,
     fromLang: "auto",
-    toLang: "zh-CN",
+    toLang: "en",
     promptSlug: "",
     textStyle: "style_none",
     hasRichText: "true",
@@ -359,7 +359,7 @@ export const DEFAULT_FILE_TRANSLATE_SETTING = {
 // --- 图片翻译场景核心配置 ---
 export const DEFAULT_IMAGE_TRANSLATE_SETTING = {
   fromLang: "auto",
-  toLang: "zh-CN",
+  toLang: "en",
   apiSlug: OPT_TRANS_MICROSOFT, // 文本翻译服务 API 标识
   promptSlug: "", // 翻译提示词
   layoutApiSlug: "", // 布局分析服务 API 标识（为空表示关闭）

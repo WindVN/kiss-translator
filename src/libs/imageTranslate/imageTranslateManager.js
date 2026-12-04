@@ -70,7 +70,7 @@ export class ImageTranslateManager {
     this.#rule = rule;
     this.#isIframe = iframeFlag ?? isIframe;
     this.#onScreenshotSessionChange = onScreenshotSessionChange;
-    this.#i18n = newI18n(this.#setting?.uiLang || "zh");
+    this.#i18n = newI18n(this.#setting?.uiLang || "en");
 
     // iframe 内部不启用悬停与截图，避免层级穿透与重叠冲突
     if (!this.#isIframe) {
@@ -588,7 +588,7 @@ export class ImageTranslateManager {
    */
   updateSetting(setting) {
     this.#setting = setting;
-    this.#i18n = newI18n(this.#setting?.uiLang || "zh");
+    this.#i18n = newI18n(this.#setting?.uiLang || "en");
     const layoutChanged = this.#hoverDetector?.updateConfig(
       this.#setting,
       this.#rule

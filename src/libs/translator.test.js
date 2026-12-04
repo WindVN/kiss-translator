@@ -6266,6 +6266,40 @@ describe("Translator rule styles", () => {
     expect(apiTranslate).toHaveBeenCalledTimes(translateCallCount);
   });
 
+  test("plain hover does not revert an already translated node", async () => {
+    document.body.innerHTML = '<main id="root"><p>Hello hover keep</p></main>';
+
+    createTranslator(
+      {
+        transOnly: "false",
+      },
+      {
+        mouseHoverSetting: {
+          useMouseHover: true,
+          mouseHoverKey: [],
+          mouseHoverKey2: [],
+          displayMode: "bilingual",
+        },
+      }
+    );
+    await flushAsync();
+
+    const inner = document.querySelector(`.${Translator.KISS_CLASS.inner}`);
+    expect(inner).not.toBeNull();
+    const translateCallCount = apiTranslate.mock.calls.length;
+
+    // 纯悬停模式下划过已翻译的原文节点（双语模式原文仍在页面上）：
+    // 译文仍在，不会还原回原文，也不应再发起一次翻译请求。
+    const target = document.querySelector("#root p");
+    await hoverNode(target);
+    await flushAsync();
+
+    expect(
+      document.querySelector(`.${Translator.KISS_CLASS.inner}`)
+    ).not.toBeNull();
+    expect(apiTranslate).toHaveBeenCalledTimes(translateCallCount);
+  });
+
   test("shows the original after translation-only mode is enabled dynamically", async () => {
     document.body.innerHTML =
       '<main id="root"><p>Original hidden after control panel toggle</p></main>';
@@ -11876,6 +11910,173 @@ describe("Translator rule styles", () => {
           }),
         })
       );
+    });
+  });
+
+  describe("goofish keepLineClamp", () => {
+    const GOOFISH_RULE = {
+      fromLang: "zh-CN",
+      toLang: "en",
+      keepLineClamp: "true",
+      selectStyle: "-webkit-line-clamp: unset; max-height: none; height: auto;",
+    };
+
+    test("keeps the username clamp and truncates the translation with an ellipsis", async () => {
+      document.body.innerHTML =
+        '<main id="root"><p class="seller-text--Rr2Y3EbB" style="-webkit-line-clamp: unset; max-height: none; height: auto;">静然幽香</p></main>';
+      const host = document.querySelector(".seller-text--Rr2Y3EbB");
+      const styleBefore = host.style.cssText;
+      apiTranslate.mockImplementation(async () => ({
+        trText: "Chàng trai đến từ Hồng Bàng",
+        isSame: false,
+      }));
+      createTranslator(GOOFISH_RULE);
+      await flushAsync();
+
+      const wrapper = document.querySelector(
+        `.${Translator.KISS_CLASS.warpper}`
+      );
+      expect(wrapper).not.toBeNull();
+      expect(
+        document.querySelector(`.${Translator.KISS_CLASS.inner}`).textContent
+      ).toBe("Chàng trai đến từ Hồng Bàng");
+      // 译文容器单行省略，不在窄列里逐字换行撑开布局。
+      expect(wrapper.style.whiteSpace).toBe("nowrap");
+      expect(wrapper.style.overflow).toBe("hidden");
+      expect(wrapper.style.textOverflow).toBe("ellipsis");
+      // 不触碰宿主的行高限制样式（扩展不再追加 selectStyle）。
+      expect(host.style.cssText).toBe(styleBefore);
+    });
+
+    test("keeps the product title clamp and the badge image in place", async () => {
+      document.body.innerHTML =
+        '<main id="root"><span class="main-title--sMrtWSJa" style="-webkit-line-clamp: unset; max-height: none; height: auto;"><img class="" src="https://gw.alicdn.com/imgextra/i1/O1CN017BILHl1VNARooBnhe_!!6000000002640-2-tps-84-60.png" style="object-fit: contain; width: 33.6px; height: 24px; margin-right: 4.8px; align-self: center; position: relative; top: -1px; vertical-align: middle;">江湾ae61max 11月新品  双灯位磁轴代组铝壳满改</span></main>';
+      const host = document.querySelector(".main-title--sMrtWSJa");
+      const styleBefore = host.style.cssText;
+      apiTranslate.mockImplementation(async () => ({
+        trText:
+          "Jiangwan ae61max November new dual-light magnetic-axis full mod",
+        isSame: false,
+      }));
+      createTranslator(GOOFISH_RULE);
+      await flushAsync();
+
+      const wrapper = document.querySelector(
+        `.${Translator.KISS_CLASS.warpper}`
+      );
+      expect(wrapper).not.toBeNull();
+      expect(wrapper.style.textOverflow).toBe("ellipsis");
+      expect(host.style.cssText).toBe(styleBefore);
+      // 徽章图片仍在原位，未被译文容器动过。
+      const badge = host.querySelector("img");
+      expect(badge).not.toBeNull();
+      expect(badge.getAttribute("src")).toContain("O1CN017BILHl1VNARooBnhe");
+    });
+
+    test("renders the seller-credit badge as ✅ (matched on source text)", async () => {
+      document.body.innerHTML =
+        '<main id="root"><span class="seller-credit">卖家信用极好</span></main>';
+      apiTranslate.mockImplementation(async () => ({
+        trText: "Seller credit is excellent",
+        isSame: false,
+      }));
+      createTranslator(GOOFISH_RULE);
+      await flushAsync();
+
+      expect(
+        document.querySelector(`.${Translator.KISS_CLASS.inner}`).textContent
+      ).toBe("✅");
+    });
+
+    test("renders the seller-credit badge as ✅ (matched on the English translation)", async () => {
+      document.body.innerHTML =
+        '<main id="root"><span class="seller-credit">卖家信誉极佳</span></main>';
+      apiTranslate.mockImplementation(async () => ({
+        trText: "The seller has excellent credit",
+        isSame: false,
+      }));
+      createTranslator(GOOFISH_RULE);
+      await flushAsync();
+
+      expect(
+        document.querySelector(`.${Translator.KISS_CLASS.inner}`).textContent
+      ).toBe("✅");
+    });
+
+    test("without keepLineClamp the host still gets selectStyle and no ellipsis", async () => {
+      document.body.innerHTML =
+        '<main id="root"><p class="seller-text--Rr2Y3EbB">静然幽香</p></main>';
+      const host = document.querySelector(".seller-text--Rr2Y3EbB");
+      createTranslator({
+        fromLang: "zh-CN",
+        toLang: "en",
+        keepLineClamp: "false",
+        selectStyle:
+          "-webkit-line-clamp: unset; max-height: none; height: auto;",
+      });
+      await flushAsync();
+
+      expect(host.style.cssText).toContain("max-height: none");
+      const wrapper = document.querySelector(
+        `.${Translator.KISS_CLASS.warpper}`
+      );
+      expect(wrapper).not.toBeNull();
+      expect(wrapper.style.textOverflow).toBe("");
+    });
+  });
+
+  describe("qc86.shop site rule", () => {
+    test("translates the nav link and the footer paragraph", async () => {
+      const { mergeSelectors } = require("./rules");
+      const {
+        DEFAULT_SELECTOR,
+        DEFAULT_IGNORE_SELECTOR,
+      } = require("../config/rules");
+      document.body.innerHTML =
+        '<main id="root"><nav><a data-v-3a171217="" href="/receive-code" class="nav-item">接收数据</a></nav><footer><p data-v-aff1138a="" class="footer-text">白鲸是一个专注于保护海外华人用户隐私的数据共享平台，为用户提供安全、便捷的数据共享服务。</p></footer></main>';
+      // autoScan 关掉：这两个节点必须靠选择器/忽略选择器本身被选中，
+      // 才能证明本站规则的补丁（追加 a、取消 footer/nav 屏蔽）真正生效。
+      createTranslator({
+        fromLang: "zh-CN",
+        toLang: "en",
+        autoScan: "false",
+        selector: mergeSelectors(DEFAULT_SELECTOR, "+a"),
+        ignoreSelector: mergeSelectors(
+          DEFAULT_IGNORE_SELECTOR,
+          "-footer, -nav"
+        ),
+      });
+      await flushAsync();
+
+      const inners = [
+        ...document.querySelectorAll(`.${Translator.KISS_CLASS.inner}`),
+      ];
+      expect(inners).toHaveLength(2);
+      expect(inners.map((node) => node.textContent)).toEqual([
+        "Translated",
+        "Translated",
+      ]);
+    });
+
+    test("without the site rule neither node is translated", async () => {
+      const {
+        DEFAULT_SELECTOR,
+        DEFAULT_IGNORE_SELECTOR,
+      } = require("../config/rules");
+      document.body.innerHTML =
+        '<main id="root"><nav><a data-v-3a171217="" href="/receive-code" class="nav-item">接收数据</a></nav><footer><p data-v-aff1138a="" class="footer-text">白鲸是一个专注于保护海外华人用户隐私的数据共享平台，为用户提供安全、便捷的数据共享服务。</p></footer></main>';
+      createTranslator({
+        fromLang: "zh-CN",
+        toLang: "en",
+        autoScan: "false",
+        selector: DEFAULT_SELECTOR,
+        ignoreSelector: DEFAULT_IGNORE_SELECTOR,
+      });
+      await flushAsync();
+
+      expect(
+        document.querySelectorAll(`.${Translator.KISS_CLASS.inner}`)
+      ).toHaveLength(0);
     });
   });
 });

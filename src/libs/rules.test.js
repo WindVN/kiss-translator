@@ -101,6 +101,43 @@ describe("official rule URL boundaries", () => {
     });
     expect(context.effective.autoScan).toBe(autoScan);
   });
+
+  test.each([
+    "https://www.goofish.com/item?id=123",
+    "https://goofish.com/",
+    "https://h5.m.goofish.com/item?id=123",
+    "https://xianyu.taobao.com/item?id=123",
+  ])("goofish keeps the site line clamp: %s", (href) => {
+    const context = deriveRuleContext(href, {
+      personalRules: [GLOBLA_RULE],
+      subRules: BUILTIN_RULES,
+    });
+    expect(context.effective.keepLineClamp).toBe("true");
+  });
+
+  test("non-goofish pages do not keep the site line clamp", () => {
+    const context = deriveRuleContext("https://example.com/post", {
+      personalRules: [GLOBLA_RULE],
+      subRules: BUILTIN_RULES,
+    });
+    expect(context.effective.keepLineClamp).toBe("false");
+  });
+
+  test.each(["https://qc86.shop/", "https://www.qc86.shop/receive-code"])(
+    "qc86.shop translates nav links and footer text: %s",
+    (href) => {
+      const context = deriveRuleContext(href, {
+        personalRules: [GLOBLA_RULE],
+        subRules: BUILTIN_RULES,
+      });
+      // 导航链接是 <a> 元素：默认选择器没有 a，本站规则追加 a。
+      expect(context.effective.selector).toContain("a");
+      // 页脚在 <footer> 里、导航在 <nav> 里：默认忽略选择器屏蔽了
+      // footer/nav，本站规则取消这两项屏蔽。
+      expect(context.effective.ignoreSelector).not.toContain("footer");
+      expect(context.effective.ignoreSelector).not.toContain("nav");
+    }
+  );
 });
 
 describe("Telegram client rules", () => {
@@ -628,6 +665,7 @@ describe("rules terms integration（规则链路：原始规则 → 合并 → T
         pattern: "example.com",
         selector: "article",
         transOpen: "true",
+        toLang: "zh-CN",
         terms: "API,接口;APIKey",
       },
       { pattern: GLOBLA_RULE.pattern, selector: "p" },
@@ -656,6 +694,7 @@ describe("rules terms integration（规则链路：原始规则 → 合并 → T
         pattern: "example.com",
         selector: "article",
         transOpen: "true",
+        toLang: "zh-CN",
         terms: "GPT;GPTs,智能体集合",
       },
       {
@@ -691,6 +730,7 @@ describe("rules terms integration（规则链路：原始规则 → 合并 → T
         pattern: "example.com",
         selector: "article",
         transOpen: "true",
+        toLang: "zh-CN",
         terms: "API,接口",
         aiTerms: "React,React",
       },

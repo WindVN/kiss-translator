@@ -12,7 +12,7 @@ import { newI18n } from "../../config";
 
 function ImageTranslateInner(props) {
   const { setting, updateSetting } = useSetting();
-  const i18n = newI18n(props.uiLang || setting?.uiLang || "zh");
+  const i18n = newI18n(props.uiLang || setting?.uiLang || "en");
 
   return (
     <ImageTranslateBox

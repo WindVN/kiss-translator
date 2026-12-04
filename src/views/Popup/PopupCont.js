@@ -545,6 +545,47 @@ export default function PopupCont({
             }
           }
         }
+        // 切换 DISPLAY（双语/仅译文）时同样立即持久化：先写进当前站点规则
+        //（相对旧全局做差分压缩），再写进全局规则成为新站点的默认值。
+        // 已用“保存本站规则”存过的个人站点规则仍可覆盖这个默认值。
+        // 刷新后重新打开弹窗会从已存规则读回该值，不再跳回双语。
+        // 持久化失败不影响当前页的规则更新，只记一条日志。
+        if (Object.prototype.hasOwnProperty.call(values, "transOnly")) {
+          const transOnly = values.transOnly;
+          if (
+            typeof transOnly === "string" &&
+            (transOnly === "true" || transOnly === "false")
+          ) {
+            try {
+              if (selectedDomain) {
+                const siteRule = { pattern: selectedDomain, transOnly };
+                if (isExt && isContent) {
+                  await sendBgMsg(MSG_SAVE_RULE, siteRule);
+                } else {
+                  await saveRule(siteRule);
+                }
+              }
+              if (isExt && isContent) {
+                await sendBgMsg(MSG_SAVE_GLOBAL_RULE, { transOnly });
+              } else {
+                await saveGlobalRuleValues({ transOnly });
+              }
+              if (activeRef.current) {
+                setBaselineRule((previous) => ({
+                  ...previous,
+                  transOnly,
+                }));
+                if (selectedDomain) {
+                  setSavedPatterns((previous) => [
+                    ...new Set([...previous, selectedDomain]),
+                  ]);
+                }
+              }
+            } catch (error) {
+              logger.child("popup").error("save display mode", error);
+            }
+          }
+        }
       } finally {
         ruleUpdatePendingRef.current -= 1;
         if (activeRef.current)
@@ -557,6 +598,7 @@ export default function PopupCont({
       dispatchPageAction,
       updateRule,
       isContent,
+      selectedDomain,
     ]
   );
   const putRuleValue = useCallback(

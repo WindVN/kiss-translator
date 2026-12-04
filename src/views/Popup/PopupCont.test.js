@@ -1200,6 +1200,48 @@ describe("PopupCont capability parity", () => {
     view.cleanup();
   });
 
+  test("persists a DISPLAY change to the site rule and the global default", async () => {
+    let rule = { fromLang: "en", toLang: "fr", transOnly: "false" };
+    const processActions = jest.fn(({ args }) => {
+      rule = { ...rule, ...args };
+      return { rule };
+    });
+    const view = renderPopupCont(
+      {
+        rule: { fromLang: "en", toLang: "fr", transOnly: "false" },
+        processActions,
+      },
+      { statefulRule: true }
+    );
+    await flushEffects();
+    const onlyButton = [
+      ...view.container.querySelectorAll(
+        ".kt-popup-display-mode [role='radio']"
+      ),
+    ].find((button) => button.textContent.includes("popup_translation_only"));
+
+    await act(async () => {
+      onlyButton.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await flushEffects();
+    await flushEffects();
+
+    expect(processActions).toHaveBeenCalledWith({
+      action: MSG_TRANS_PUTRULE,
+      args: { transOnly: "true" },
+    });
+    expect(saveRule).toHaveBeenCalledTimes(1);
+    expect(saveRule).toHaveBeenCalledWith({
+      pattern: "example.com",
+      transOnly: "true",
+    });
+    expect(saveGlobalRuleValues).toHaveBeenCalledTimes(1);
+    expect(saveGlobalRuleValues).toHaveBeenCalledWith({ transOnly: "true" });
+    view.cleanup();
+  });
+
   test("keeps consecutive content swaps current and preserves single-field actions", async () => {
     let rule = { fromLang: "en", toLang: "fr" };
     const processActions = jest.fn(({ args }) => {

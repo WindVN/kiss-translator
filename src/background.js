@@ -703,22 +703,9 @@ async function registerMsgDisplayScript() {
  * @returns {Promise<string>} 本项目识别的语言简写 (zh_TW / zh / ja / ko / en)
  */
 async function getUiLanguage() {
-  try {
-    const lang = await browser.i18n.getUILanguage();
-
-    if (lang === "zh-TW") {
-      return "zh_TW";
-    } else if (lang.startsWith("zh")) {
-      return "zh";
-    } else if (["ja", "ko", "ru"].includes(lang.substring(0, 2))) {
-      return lang.substring(0, 2);
-    } else {
-      return "en";
-    }
-  } catch (err) {
-    logger.child("background").warn("get UI language error", err);
-    return "en";
-  }
+  // 新安装默认界面语言为英文，不跟随浏览器语言：
+  // 用户仍可在设置里切换界面语言，已存的语言选择不受影响。
+  return "en";
 }
 
 /**

@@ -1430,7 +1430,7 @@ export default function FileTranslateView() {
     const bodyHtml =
       resultViewMode === "bilingual" ? bilingualHtml : translatedHtml;
     if (!bodyHtml) return;
-    const exportLang = scene?.toLang || setting?.uiLang || "zh-CN";
+    const exportLang = scene?.toLang || setting?.uiLang || "en";
     const standaloneHtml = generateStandaloneHtml(
       bodyHtml,
       `${baseName} - ${
@@ -1842,8 +1842,8 @@ export default function FileTranslateView() {
 
       const exportLang =
         epubViewMode === "source"
-          ? scene?.fromLang || setting?.uiLang || "zh-CN"
-          : scene?.toLang || setting?.uiLang || "zh-CN";
+          ? scene?.fromLang || setting?.uiLang || "en"
+          : scene?.toLang || setting?.uiLang || "en";
       let standalone = generateStandaloneHtml(
         cleanBodyHtml,
         `${bookTitle} - ${chapterTitle}`,

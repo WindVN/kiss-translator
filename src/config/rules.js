@@ -91,6 +91,7 @@ export const DEFAULT_RULE = {
   termsStyle: "", // 匹配到专有名词时的自定义高亮样式
   highlightStyle: "", // 生词本生词的高亮样式
   selectStyle: "", // 改变翻译目标节点本身的 CSS 样式 (如清除行高限制等)
+  keepLineClamp: GLOBAL_KEY, // 是否保留站点自身的行数限制 (line-clamp/省略号)，不清除 (继承/覆盖全局)
   parentStyle: "", // 改变翻译目标节点父级的 CSS 样式
   grandStyle: "", // 改变翻译目标节点祖父级的 CSS 样式
   injectJs: "", // 页面翻译开始时注入并运行的 JS 脚本
@@ -140,7 +141,7 @@ export const GLOBLA_RULE = {
   termsList: [],
   apiSlug: OPT_TRANS_MICROSOFT, // 默认采用微软翻译
   fromLang: "auto", // 默认自动识别原文语言
-  toLang: "zh-CN", // 默认翻译为简体中文
+  toLang: "en", // 默认翻译为英文（新安装默认目标语言）
   textStyle: OPT_STYLE_NONE, // 默认译文不加额外线条/高亮背景
   wrapOriginal: "false", // 默认不改变原文 DOM 层级
   originalTextStyle: OPT_STYLE_NONE, // 默认原文不加额外样式
@@ -151,6 +152,7 @@ export const GLOBLA_RULE = {
   termsStyle: "font-weight: bold;", // 专业术语默认加粗
   highlightStyle: "color: red;", // 高亮生词默认标红
   selectStyle: DEFAULT_SELECT_STYLE,
+  keepLineClamp: "false", // 默认清除行高限制，保证译文完整显示
   parentStyle: "",
   grandStyle: "",
   injectJs: "",
@@ -245,6 +247,20 @@ const RULES_MAP = {
     autoScan: `false`,
     selector: `h1, h2, h3, h4, h5, h6, .markdown-body li, p, dd, blockquote, figcaption, label, legend, .user-profile-bio>div, [data-testid="results-list"] .search-match, .Subhead-description, [class^="prc-SelectPanel-Subtitle-"], [class^="prc-ActionList-ItemLabel-"], [role="dialog"] .overflow-auto, .h4, .repos-list-description, .discussion-title, [class*="PinnedIssue-module__Link"] span, .js-wiki-sidebar-page-container :is(.Truncate-text, .Link--primary)`,
     ignoreSelector: `button, p.pinned-item-desc+p, [id^="DndDescribedBy-"], [id^="DndLiveRegion-"]`,
+  },
+  "://goofish.com/, ://www.goofish.com/, ://h5.m.goofish.com/, ://xianyu.taobao.com/":
+    {
+      // 闲鱼商品列表：用户名与标题自带行数限制 (line-clamp/省略号)，
+      // 清除该限制会让窄列里的用户名逐字换行、标题与徽章图片错位，
+      // 因此保留站点的行数限制，译文容器同样单行省略显示。
+      keepLineClamp: "true",
+    },
+  "://qc86.shop/, ://www.qc86.shop/": {
+    // 白鲸 (qc86.shop)：导航链接是 <a> 元素，不在默认选择器里；
+    // 页脚文案在 <footer> 里，而默认忽略选择器屏蔽了 footer/nav。
+    // 这里只给本站打补丁：追加 a 元素，并取消 footer/nav 的屏蔽。
+    selector: "+a",
+    ignoreSelector: "-footer, -nav",
   },
 };
 

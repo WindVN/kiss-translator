@@ -30,7 +30,7 @@ export default function Selection({
   extStyles,
   rule,
 }) {
-  const i18n = newI18n(uiLang || "zh");
+  const i18n = newI18n(uiLang || "en");
   // 1. Manage the panel's size, position, simple mode, and hide-on-blur setting.
   const {
     boxSize,
