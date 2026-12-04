@@ -23,6 +23,9 @@ describe("formatShortcutKey", () => {
     ["AltRight", "Right Alt"],
     ["KeyI", "I"],
     ["Digit3", "3"],
+    ["Digit1", "1"],
+    ["Digit2", "2"],
+    ["Backquote", "`"],
     [" ", "Space"],
   ])("formats %s as %s", (key, label) => {
     expect(formatShortcutKey(key)).toBe(label);

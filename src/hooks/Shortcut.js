@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { DEFAULT_SHORTCUTS } from "../config";
+import { DEFAULT_SHORTCUTS, MAX_SHORTCUT_KEYS } from "../config";
 import { useSetting } from "./Setting";
 
 /**
@@ -17,9 +17,11 @@ export function useShortcut(action) {
   // 更新该操作 action 的快捷键值并持久化
   const setShortcut = useCallback(
     (val) => {
+      // 页内快捷键最多 2 个物理按键，多余的直接丢弃。
+      const keys = Array.isArray(val) ? val.slice(0, MAX_SHORTCUT_KEYS) : val;
       updateSetting((prev) => ({
         ...prev,
-        shortcuts: { ...(prev?.shortcuts || {}), [action]: val },
+        shortcuts: { ...(prev?.shortcuts || {}), [action]: keys },
       }));
     },
     [action, updateSetting]

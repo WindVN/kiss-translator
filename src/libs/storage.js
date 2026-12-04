@@ -28,6 +28,7 @@ import {
   DEFAULT_TRANBOX_SETTING,
   DEFAULT_IMAGE_TRANSLATE_SETTING,
   DEFAULT_MOUSE_HOVER_SETTING,
+  DEFAULT_SHORTCUTS,
   OPT_STYLE_ALL,
   normalizeApiThinkingSettings,
   KV_SETTING_KEY,
@@ -546,6 +547,21 @@ const mergeSettingWithDefault = (setting) => {
     mouseHoverSetting: {
       ...DEFAULT_MOUSE_HOVER_SETTING,
       ...(setting?.mouseHoverSetting || {}),
+    },
+    // 快捷键只补“缺失”的键：老用户已存的自定义键（如 Alt+Q）原样保留，
+    // 新增的覆盖/还原等动作自动拿到新默认值，不覆盖用户自己的设置。
+    shortcuts: {
+      ...DEFAULT_SHORTCUTS,
+      ...(setting?.shortcuts || {}),
+    },
+    // 按语言自动翻译同样只补缺失项，老用户已选的语言原样保留。
+    autoTranslateLangs: {
+      ...DEFAULT_SETTING.autoTranslateLangs,
+      ...(setting?.autoTranslateLangs || {}),
+      langs: {
+        ...(DEFAULT_SETTING.autoTranslateLangs?.langs || {}),
+        ...(setting?.autoTranslateLangs?.langs || {}),
+      },
     },
     version: setting?.version ?? DEFAULT_SETTING.version,
   };

@@ -31,6 +31,8 @@ jest.mock("../config", () => ({
   MSG_INPUT_TRANSLATE: "input-translate",
   MSG_TRANS_TOGGLE: "trans-toggle",
   MSG_TRANS_TOGGLE_ONLY: "trans-toggle-only",
+  MSG_TRANS_OVERLAY: "trans-overlay",
+  MSG_TRANS_REVERT: "trans-revert",
   MSG_TRANS_TOGGLE_STYLE: "trans-toggle-style",
   MSG_TRANS_GETRULE: "trans-getrule",
   MSG_TRANS_PUTRULE: "trans-putrule",
@@ -45,6 +47,8 @@ jest.mock("../config", () => ({
   STOKEY_SETTING: "kiss-setting",
   OPT_SHORTCUT_TRANSLATE: "translate",
   OPT_SHORTCUT_TRANSONLY: "transonly",
+  OPT_SHORTCUT_OVERLAY: "overlay",
+  OPT_SHORTCUT_REVERT: "revert",
   OPT_SHORTCUT_STYLE: "style",
   OPT_SHORTCUT_POPUP: "popup",
   OPT_SHORTCUT_SETTING: "setting",
@@ -94,6 +98,8 @@ jest.mock("./translator", () => ({
       enable: jest.fn(),
       disable: jest.fn(),
       toggleTransOnly: jest.fn(),
+      toggleOverlay: jest.fn(),
+      revert: jest.fn(),
       toggleStyle: jest.fn(),
       updateRule: jest.fn(function updateRule(patch) {
         this.rule = { ...this.rule, ...patch };
@@ -253,6 +259,8 @@ function setupMockConstructors() {
       enable: jest.fn(),
       disable: jest.fn(),
       toggleTransOnly: jest.fn(),
+      toggleOverlay: jest.fn(),
+      revert: jest.fn(),
       toggleStyle: jest.fn(),
       updateRule: jest.fn(function updateRule(patch) {
         this.rule = { ...this.rule, ...patch };
@@ -2061,6 +2069,19 @@ describe("TranslatorManager SPA lifecycle", () => {
     await secondResponse;
     expect(mockTranslatorInstances[0].toggle).not.toHaveBeenCalled();
     expect(mockTranslatorInstances[0].toggleTransOnly).toHaveBeenCalledTimes(1);
+  });
+
+  test("overlay and revert actions reach the translator", async () => {
+    createManager().start();
+    const firstResponse = sendRuntimeMessageAsync({
+      action: "trans-overlay",
+    });
+    const secondResponse = sendRuntimeMessageAsync({
+      action: "trans-revert",
+    });
+    await Promise.all([firstResponse, secondResponse]);
+    expect(mockTranslatorInstances[0].toggleOverlay).toHaveBeenCalledTimes(1);
+    expect(mockTranslatorInstances[0].revert).toHaveBeenCalledTimes(1);
   });
 
   test.each([true, false])(

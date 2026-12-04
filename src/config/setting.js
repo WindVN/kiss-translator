@@ -29,17 +29,28 @@ import { DEFAULT_ICON_STYLE } from "../styles/iconStyleStore";
 import { DEFAULT_ICON_COLOR } from "../styles/m3";
 
 // --- 默认系统快捷键映射 ---
+// 页内快捷键（content script 监听）：允许 1 或 2 个物理按键，
+// 如 ["AltLeft", "Digit2"]（Alt+2）或 ["F2"]（单键）。浏览器命令
+// （manifest commands）只支持 Ctrl/Alt + 字母/数字等组合，且最多
+// 4 个 suggested_key，因此 Alt+` 等按键只走页内快捷键。
 export const OPT_SHORTCUT_TRANSLATE = "toggleTranslate"; // 切换整页双语翻译
 export const OPT_SHORTCUT_TRANSONLY = "toggleTransOnly"; // 切换仅显示译文
+export const OPT_SHORTCUT_OVERLAY = "toggleOverlay"; // 切换覆盖式翻译（译文盖在原文上）
+export const OPT_SHORTCUT_REVERT = "revertOriginal"; // 强制还原原文（不是切换）
 export const OPT_SHORTCUT_STYLE = "toggleStyle"; // 切换译文呈现样式
 export const OPT_SHORTCUT_POPUP = "togglePopup"; // 切换打开划词翻译弹窗
 export const OPT_SHORTCUT_SETTING = "openSetting"; // 打开设置页面
 export const DEFAULT_SHORTCUTS = {
-  [OPT_SHORTCUT_TRANSLATE]: ["AltLeft", "KeyQ"], // Alt + Q 翻译整页
+  [OPT_SHORTCUT_TRANSLATE]: ["AltLeft", "Digit2"], // Alt + 2 翻译整页
+  [OPT_SHORTCUT_OVERLAY]: ["AltLeft", "Digit1"], // Alt + 1 覆盖式翻译
+  [OPT_SHORTCUT_REVERT]: ["AltLeft", "Backquote"], // Alt + ` 还原原文
+  [OPT_SHORTCUT_TRANSONLY]: ["AltLeft", "KeyT"], // Alt + T 仅显示译文
   [OPT_SHORTCUT_STYLE]: ["AltLeft", "KeyC"], // Alt + C 切换样式
   [OPT_SHORTCUT_POPUP]: ["AltLeft", "KeyK"], // Alt + K 显隐弹窗
   [OPT_SHORTCUT_SETTING]: ["AltLeft", "KeyO"], // Alt + O 打开设置
 };
+// 页内快捷键最多 2 个物理按键：超过时只保留前 2 个。
+export const MAX_SHORTCUT_KEYS = 2;
 
 export const TRANS_MIN_LENGTH = 2; // 触发网页翻译的最小文本字符数 (过短字符如单个字母不予处理)
 export const TRANS_MAX_LENGTH = 100000; // 单次翻译的最大字符数
@@ -404,6 +415,9 @@ export const DEFAULT_SETTING = {
   orilist: DEFAULT_ORILIST.join(",\n"), // 需要改写或删除 Cross-Origin HTTP 请求头的网址列表
   // disableLangs: [], // 不翻译的语言(移至rule，作废)
   skipLangs: [], // 忽略翻译的语种代码列表 (即如果网页检测到是这些语言，则不触发自动整页翻译)
+  // 按检测到的页面语言自动翻译：主开关 + 按语言逐个开启。
+  // langs 以语言代码为键（如 "en"），但设置界面只按语言名称展示和搜索，永不显示代码。
+  autoTranslateLangs: { enabled: false, langs: {} },
   translateVariants: true, // 是否继续翻译同一语言的不同变体（如简体中文与繁体中文）
   parseLatex: false, // 是否将译文中的行内 LaTeX 公式转换为可读的 Unicode 文本
   transInterval: 100, // 两次段落翻译执行之间的等待延迟

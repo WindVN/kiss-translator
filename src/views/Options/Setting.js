@@ -21,6 +21,8 @@ import {
 } from "../../libs/clipboard";
 import Grid from "@mui/material/Grid";
 import Typography from "@mui/material/Typography";
+import Checkbox from "@mui/material/Checkbox";
+import FormControlLabel from "@mui/material/FormControlLabel";
 
 import {
   UI_LANGS,
@@ -28,7 +30,10 @@ import {
   OPT_LANGDETECTOR_ALL,
   OPT_SHORTCUT_TRANSLATE,
   OPT_SHORTCUT_TRANSONLY,
+  OPT_SHORTCUT_OVERLAY,
+  OPT_SHORTCUT_REVERT,
   OPT_SHORTCUT_STYLE,
+  MAX_SHORTCUT_KEYS,
   OPT_SHORTCUT_POPUP,
   OPT_SHORTCUT_SETTING,
   DEFAULT_BLACKLIST,
@@ -45,6 +50,10 @@ import {
 } from "../../config";
 import { useShortcut } from "../../hooks/Shortcut";
 import ShortcutInput from "./ShortcutInput";
+import {
+  AUTO_TRANSLATE_LANG_NAMES,
+  filterLanguagesByName,
+} from "../../libs/autoTranslateLangs";
 import { useFab } from "../../hooks/Fab";
 import {
   FAB_CLICK_ACTION_MENU,
@@ -63,11 +72,187 @@ import FabAppearanceSetting from "./FabAppearanceSetting";
 
 /**
  * 包装单个快捷键录入表单项组件
+ * 只允许 1 或 2 个物理按键；与其他操作撞键时警告并保留旧值，不静默覆盖。
  */
 function ShortcutItem({ action, label }) {
-  const { shortcut, setShortcut } = useShortcut(action);
+  const { setting } = useSetting();
+  const { shortcut = [], setShortcut = () => {} } = useShortcut(action) || {};
+  const alert = useAlert();
+  const i18n = useI18n();
+
+  const handleChange = (val) => {
+    const keys = Array.isArray(val) ? val.slice(0, MAX_SHORTCUT_KEYS) : [];
+    if (keys.length === 0) return; // 空录入视为取消，不清空已有快捷键
+    const all = setting?.shortcuts || {};
+    const duplicate = Object.entries(all).find(
+      ([otherAction, otherKeys]) =>
+        otherAction !== action &&
+        Array.isArray(otherKeys) &&
+        otherKeys.length === keys.length &&
+        otherKeys.every((key, index) => key === keys[index])
+    );
+    if (duplicate) {
+      alert.warning(
+        i18n(
+          "shortcut_duplicate",
+          "This shortcut is already used by another action."
+        )
+      );
+      return;
+    }
+    setShortcut(keys);
+  };
+
   return (
-    <ShortcutInput value={shortcut} onChange={setShortcut} label={label} />
+    <ShortcutInput value={shortcut} onChange={handleChange} label={label} />
+  );
+}
+
+// 页内快捷键录入区：扩展和油猴共用。浏览器命令（chrome://extensions/shortcuts）
+// 只作补充展示，页内快捷键才是可直接编辑的主入口。
+function ShortcutSettings() {
+  const i18n = useI18n();
+  return (
+    <Box>
+      <Grid container spacing={2} columns={12}>
+        <Grid item xs={12} sm={12} md={6} lg={6}>
+          <ShortcutItem
+            action={OPT_SHORTCUT_TRANSLATE}
+            label={i18n("toggle_translate_shortcut")}
+          />
+        </Grid>
+        <Grid item xs={12} sm={12} md={6} lg={6}>
+          <ShortcutItem
+            action={OPT_SHORTCUT_OVERLAY}
+            label={i18n(
+              "toggle_overlay_shortcut",
+              '"Overlay Translation" Shortcut'
+            )}
+          />
+        </Grid>
+        <Grid item xs={12} sm={12} md={6} lg={6}>
+          <ShortcutItem
+            action={OPT_SHORTCUT_REVERT}
+            label={i18n(
+              "revert_original_shortcut",
+              '"Revert to Original" Shortcut'
+            )}
+          />
+        </Grid>
+        <Grid item xs={12} sm={12} md={6} lg={6}>
+          <ShortcutItem
+            action={OPT_SHORTCUT_TRANSONLY}
+            label={i18n("toggle_transonly_shortcut")}
+          />
+        </Grid>
+        <Grid item xs={12} sm={12} md={6} lg={6}>
+          <ShortcutItem
+            action={OPT_SHORTCUT_STYLE}
+            label={i18n("toggle_style_shortcut")}
+          />
+        </Grid>
+        <Grid item xs={12} sm={12} md={6} lg={6}>
+          <ShortcutItem
+            action={OPT_SHORTCUT_POPUP}
+            label={i18n("toggle_popup_shortcut")}
+          />
+        </Grid>
+        <Grid item xs={12} sm={12} md={6} lg={6}>
+          <ShortcutItem
+            action={OPT_SHORTCUT_SETTING}
+            label={i18n("open_setting_shortcut")}
+          />
+        </Grid>
+      </Grid>
+    </Box>
+  );
+}
+
+// 按语言自动翻译：主开关 + 按语言名称逐个勾选（只显示名称，永不显示代码）。
+export function AutoTranslateLangsSetting() {
+  const i18n = useI18n();
+  const { setting, updateSetting } = useSetting();
+  const [query, setQuery] = useState("");
+  const autoLangs = setting?.autoTranslateLangs || {
+    enabled: false,
+    langs: {},
+  };
+  const langs = autoLangs.langs || {};
+  const filtered = filterLanguagesByName(AUTO_TRANSLATE_LANG_NAMES, query);
+  const enabledCount = Object.values(langs).filter(Boolean).length;
+
+  return (
+    <Box>
+      <Typography className="kt-options-section-title">
+        {i18n("auto_translate_langs", "Auto Translate by Language")}
+      </Typography>
+      <Stack spacing={2}>
+        <TextField
+          select
+          fullWidth
+          size="small"
+          name="autoTranslateLangsEnabled"
+          value={autoLangs.enabled}
+          label={i18n("auto_translate_langs", "Auto Translate by Language")}
+          helperText={i18n(
+            "auto_translate_langs_helper",
+            "When enabled, pages whose detected language is checked below are translated automatically."
+          )}
+          onChange={(e) =>
+            updateSetting({
+              autoTranslateLangs: { ...autoLangs, enabled: e.target.value },
+            })
+          }
+        >
+          <MenuItem value={true}>{i18n("enable")}</MenuItem>
+          <MenuItem value={false}>{i18n("disable")}</MenuItem>
+        </TextField>
+        <TextField
+          size="small"
+          fullWidth
+          name="autoTranslateLangsSearch"
+          value={query}
+          label={i18n("auto_translate_langs_search", "Search by language name")}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {filtered.length === 0 ? (
+          <Typography>
+            {i18n("auto_translate_langs_no_match", "No matching language.")}
+          </Typography>
+        ) : (
+          <Grid container spacing={1} columns={12}>
+            {filtered.map(({ code, name }) => (
+              <Grid item xs={12} sm={6} md={4} lg={3} key={code}>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={Boolean(langs[code])}
+                      onChange={(e) =>
+                        updateSetting({
+                          autoTranslateLangs: {
+                            ...autoLangs,
+                            langs: { ...langs, [code]: e.target.checked },
+                          },
+                        })
+                      }
+                    />
+                  }
+                  label={name}
+                />
+              </Grid>
+            ))}
+          </Grid>
+        )}
+        {enabledCount === 0 && (
+          <Typography>
+            {i18n(
+              "auto_translate_langs_none_enabled",
+              "No language is checked yet."
+            )}
+          </Typography>
+        )}
+      </Stack>
+    </Box>
   );
 }
 
@@ -694,6 +879,9 @@ export default function Settings() {
           ))}
         </TextField>
 
+        {/* 按检测到的页面语言自动翻译（按名称勾选，永不显示语言代码） */}
+        <AutoTranslateLangsSetting />
+
         {/* 是否全局隐藏内容页面右侧的悬浮查词小图标 FAB */}
         <TextField
           select
@@ -798,45 +986,11 @@ export default function Settings() {
             />
 
             <ExtCommands />
+            <ShortcutSettings />
           </>
         ) : (
-          // 油猴脚本环境运行：渲染脚本侧注册的全局热键录入面板
-          <>
-            <Box>
-              <Grid container spacing={2} columns={12}>
-                <Grid item xs={12} sm={12} md={6} lg={6}>
-                  <ShortcutItem
-                    action={OPT_SHORTCUT_TRANSLATE}
-                    label={i18n("toggle_translate_shortcut")}
-                  />
-                </Grid>
-                <Grid item xs={12} sm={12} md={6} lg={6}>
-                  <ShortcutItem
-                    action={OPT_SHORTCUT_TRANSONLY}
-                    label={i18n("toggle_transonly_shortcut")}
-                  />
-                </Grid>
-                <Grid item xs={12} sm={12} md={6} lg={6}>
-                  <ShortcutItem
-                    action={OPT_SHORTCUT_STYLE}
-                    label={i18n("toggle_style_shortcut")}
-                  />
-                </Grid>
-                <Grid item xs={12} sm={12} md={6} lg={6}>
-                  <ShortcutItem
-                    action={OPT_SHORTCUT_POPUP}
-                    label={i18n("toggle_popup_shortcut")}
-                  />
-                </Grid>
-                <Grid item xs={12} sm={12} md={6} lg={6}>
-                  <ShortcutItem
-                    action={OPT_SHORTCUT_SETTING}
-                    label={i18n("open_setting_shortcut")}
-                  />
-                </Grid>
-              </Grid>
-            </Box>
-          </>
+          // 油猴脚本环境运行：同样渲染可编辑的全局热键录入面板
+          <ShortcutSettings />
         )}
       </Stack>
     </Box>

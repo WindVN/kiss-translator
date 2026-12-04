@@ -8,6 +8,7 @@ export function formatShortcutKey(key) {
     ShiftRight: "Right Shift",
     MetaLeft: "Left Meta",
     MetaRight: "Right Meta",
+    Backquote: "`",
     " ": "Space",
   };
 

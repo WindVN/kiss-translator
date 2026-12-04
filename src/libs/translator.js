@@ -61,6 +61,10 @@ import { genTextClass } from "./style";
 import { createLoadingSVG, createRetrySVG } from "./svg";
 import { shortcutRegister } from "./shortcut";
 import { tryDetectLang } from "./detect";
+import {
+  detectPageLanguage,
+  shouldAutoTranslateLanguage,
+} from "./autoTranslateLangs";
 import { isSameTranslationLanguage } from "./language";
 import { trustedTypesHelper } from "./trustedTypes";
 import { injectJs, INJECTOR } from "../injectors";
@@ -174,6 +178,10 @@ export class Translator {
     backup: `${APP_LCNAME}-backup`,
     original: `${APP_LCNAME}-original`,
     hoverBubble: `${APP_LCNAME}-hover-bubble`,
+    overlay: `${APP_LCNAME}-overlay`,
+    overlayTruncated: `${APP_LCNAME}-overlay-truncated`,
+    overlayExpanded: `${APP_LCNAME}-overlay-expanded`,
+    overlayBubble: `${APP_LCNAME}-overlay-bubble`,
   };
 
   // 内置过滤与跳过翻译的正则表达式规则（URL、邮箱、路径、数字、日期、模板等）
@@ -297,6 +305,11 @@ export class Translator {
   #transOnlyRevertEnabled = false;
   #boundTransOnlyMouseOver = null;
   #boundTransOnlyMouseOut = null;
+  // 覆盖式翻译状态：宿主元素 -> { originalPosition, count, wrappers, listeners, bubble }
+  #overlayHosts = new Map();
+  // 译文 wrapper -> { host, originalText }（originalText 供悬浮查看原文用）
+  #overlayWrappers = new Map();
+  #autoTranslateChecked = false; // 本页是否已做过按语言自动翻译判定（只判定一次）
   #termEntries = []; // 排序后的术语条目（parseTerms 输出，供 applyTermReplace 使用）
   #combinedTermsRegex; // 专业术语正则表达式
   #termMatcher = null; // 术语扫描 matcher（buildTermsMatcher 一次物化，热路径零编译）
@@ -1175,6 +1188,38 @@ export class Translator {
       this.enable();
     } else if (this.#setting.preInit) {
       this.#init();
+    }
+    // 规则未要求自动开翻译时，按检测到的页面语言决定是否自动翻译。
+    // 只判定一次，检测失败或语言未开启时什么都不做，不影响手动翻译。
+    if (this.#rule.transOpen !== "true") {
+      this.#maybeAutoTranslateByLanguage();
+    }
+  }
+
+  // 按检测到的页面语言自动翻译（主开关 + 逐语言开启，见 setting.autoTranslateLangs）。
+  async #maybeAutoTranslateByLanguage() {
+    if (this.#autoTranslateChecked || this.#enabled) return;
+    this.#autoTranslateChecked = true;
+    const autoLangs = this.#setting.autoTranslateLangs;
+    if (!autoLangs?.enabled) return;
+    let detected = "";
+    try {
+      detected = await detectPageLanguage();
+    } catch (err) {
+      logger.child("translator").warn("auto translate detect", err);
+      return;
+    }
+    if (this.#enabled || this.#editorPaused) return;
+    const toLang = this.#rule.toLang;
+    if (
+      shouldAutoTranslateLanguage(
+        autoLangs,
+        detected,
+        toLang,
+        this.#setting.translateVariants
+      )
+    ) {
+      this.enable();
     }
   }
 
@@ -3875,6 +3920,7 @@ export class Translator {
       textStyle,
       transEndHook,
       transOnly,
+      transOverlay,
       termsStyle,
       textExtStyle,
       selectStyle,
@@ -3898,7 +3944,8 @@ export class Translator {
       // langDetector，
     } = this.#setting;
     const parentNode = hostNode.parentElement;
-    const hideOrigin = transOnly === "true";
+    // 覆盖模式下原文必须留在布局里被盖住，不能移走。
+    const hideOrigin = transOnly === "true" && transOverlay !== "true";
     // 在 try 外声明，供 catch 分支判断本译文容器是否已被还原移除
     let wrapper = null;
 
@@ -3930,6 +3977,10 @@ export class Translator {
       wrapper = document.createElement(this.#translationTagName);
       wrapper.className = `${Translator.KISS_CLASS.warpper} notranslate`;
       touchTranslationOwners.set(wrapper, hostNode);
+      // 覆盖模式：译文容器一开始就盖在原文位置上，避免双语块把布局撑开。
+      if (!options.touch && transOverlay === "true") {
+        this.#applyOverlay(wrapper, hostNode);
+      }
 
       const inner = document.createElement(transTag);
       inner.lang = toLang;
@@ -4129,7 +4180,10 @@ export class Translator {
           if (!wrapper.isConnected || (options.valid && !options.valid()))
             return;
           // The display mode may change while the response waits for a frame.
-          const hideOrigin = !options.touch && this.#rule.transOnly === "true";
+          const hideOrigin =
+            !options.touch &&
+            this.#rule.transOnly === "true" &&
+            this.#rule.transOverlay !== "true";
           const separator = wrapper.querySelector(
             `:scope > br, :scope > .${Translator.KISS_CLASS.space}`
           );
@@ -4149,6 +4203,11 @@ export class Translator {
           this.#translationNodes.set(wrapper, translationData);
           if (hideOrigin) {
             this.#removeOriginal(translationData, wrapper);
+          }
+
+          // 覆盖模式下按原文盒子自适应字号；仍放不下时截断并保留悬浮/点击展开。
+          if (!options.touch && this.#rule.transOverlay === "true") {
+            this.#fitOverlayText(wrapper);
           }
 
           // 附加样式
@@ -5222,6 +5281,7 @@ overflow-wrap: anywhere !important;`;
       this.#unwrapOriginal(data.originalWrapper);
     }
 
+    this.#teardownOverlay(el);
     this.#translationNodes.delete(el);
     touchTranslationOwners.delete(el);
     el.remove();
@@ -5272,6 +5332,8 @@ overflow-wrap: anywhere !important;`;
   // 切换译文和双语显示
   #toggleTranslationOnly(node, transOnly) {
     this.#findTranslationWrappers(node).forEach((el) => {
+      // 覆盖模式下原文必须留在布局里：先撤覆盖，再按仅译文模式处理。
+      if (this.#rule.transOverlay === "true") this.#clearOverlay(el);
       const br = el.querySelector(":scope > br");
       const space = el.querySelector(
         `:scope > span.${Translator.KISS_CLASS.space}`
@@ -5411,6 +5473,7 @@ overflow-wrap: anywhere !important;`;
       hasRichText,
       textStyle,
       transOnly,
+      transOverlay,
       transOrder = "original-first",
       wrapOriginal,
       originalTextStyle,
@@ -5431,6 +5494,7 @@ overflow-wrap: anywhere !important;`;
         hasRichText,
         textStyle,
         transOnly,
+        transOverlay,
         transOrder,
         wrapOriginal,
         originalTextStyle,
@@ -5469,6 +5533,15 @@ overflow-wrap: anywhere !important;`;
     if (appliedRule.transOnly !== transOnly) {
       appliedRule.transOnly = transOnly;
       this.#toggleTranslationOnly(node, transOnly);
+    }
+
+    // 切换覆盖模式：不重新翻译，只给已有译文套上/撤掉覆盖样式并重新自适应。
+    if (appliedRule.transOverlay !== transOverlay) {
+      appliedRule.transOverlay = transOverlay;
+      this.#withViewportAnchor(() => {
+        if (transOverlay === "true") this.#applyOverlayToExisting(node);
+        else this.#clearOverlayForNode(node);
+      });
     }
   }
 
@@ -5883,11 +5956,381 @@ overflow-wrap: anywhere !important;`;
   toggleTransOnly() {
     if (!this.#enabled) {
       this.#rule.transOnly = "true";
+      this.#rule.transOverlay = "false";
       this.enable();
     } else {
       const newValue = this.#rule.transOnly === "true" ? "false" : "true";
-      this.updateRule({ transOnly: newValue });
+      // 仅译文模式会把原文移走，覆盖模式要求原文留在布局里被盖住，二者互斥。
+      this.updateRule({ transOnly: newValue, transOverlay: "false" });
     }
+  }
+
+  // 强制还原原文：不是切换。已翻译就关闭并恢复原文和标题，
+  // 并清掉覆盖/仅译文状态，下次翻译从干净的双语模式开始；未翻译则什么都不做。
+  revert() {
+    this.#rule.transOverlay = "false";
+    this.#rule.transOnly = "false";
+    if (!this.#enabled && !this.#terminologyLoading) return;
+    this.disable();
+  }
+
+  // 切换覆盖式翻译：译文盖在原文同一位置上，原文留在布局里不被移走。
+  toggleOverlay() {
+    if (!this.#enabled) {
+      // 未翻译时以覆盖模式开启。
+      this.#rule.transOverlay = "true";
+      this.#rule.transOnly = "false";
+      this.enable();
+      return;
+    }
+    if (this.#rule.transOverlay === "true") {
+      // 已是覆盖模式：再按一次直接还原，避免用户被盖住的原文困住。
+      this.revert();
+      return;
+    }
+    // 双语模式中切换到覆盖模式：不重新翻译，只改规则并同步已有译文。
+    this.updateRule({ transOverlay: "true", transOnly: "false" });
+    this.#viewNodes.forEach((node) => this.#performSyncNode(node));
+  }
+
+  // ---------- 覆盖式翻译 ----------
+  // 译文盖在原文同一位置上：原文留在布局里（不被移走、不改变布局），
+  // 译文容器用不透明背景把原文完全盖住；容器 pointer-events:none，
+  // 所以底下的按钮/链接照常能点，覆盖永远不会挡住功能按钮。
+
+  // 找一块不透明背景盖住原文：沿祖先向上找第一个非透明背景色，找不到用 body，兜底白色。
+  #overlayBackgroundFor(host) {
+    let el = host;
+    while (el && el !== document.documentElement) {
+      const bg = getComputedStyle(el).backgroundColor;
+      if (bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") return bg;
+      el = el.parentElement;
+    }
+    const bodyBg = getComputedStyle(document.body).backgroundColor;
+    return bodyBg && bodyBg !== "rgba(0, 0, 0, 0)" && bodyBg !== "transparent"
+      ? bodyBg
+      : "#ffffff";
+  }
+
+  // 宿主需要成为定位上下文：static 时临时改 relative，计数归零时恢复原值。
+  #acquireOverlayHost(host) {
+    let state = this.#overlayHosts.get(host);
+    if (!state) {
+      const computed = getComputedStyle(host).position;
+      state = {
+        originalPosition: host.style.position || "",
+        count: 0,
+        wrappers: new Set(),
+        bubble: null,
+        listeners: null,
+      };
+      // jsdom 等无样式表环境下 computed 可能为空串，同样按 static 处理。
+      if (computed === "static" || computed === "")
+        host.style.position = "relative";
+      this.#overlayHosts.set(host, state);
+    }
+    state.count += 1;
+    return state;
+  }
+
+  #releaseOverlayHost(host) {
+    const state = this.#overlayHosts.get(host);
+    if (!state) return;
+    state.count -= 1;
+    if (state.count > 0) return;
+    this.#hideOverlayBubble(state);
+    if (state.listeners) {
+      host.removeEventListener("mouseover", state.listeners.onMouseOver);
+      host.removeEventListener("mouseout", state.listeners.onMouseOut);
+      host.removeEventListener("click", state.listeners.onClick);
+    }
+    // 恢复宿主原本的定位方式（只恢复我们改过的那一项）。
+    host.style.position = state.originalPosition;
+    this.#overlayHosts.delete(host);
+  }
+
+  // 交互元素上的点击属于页面本身的功能（如提交、跳转），不要误触展开/收起。
+  #isInteractiveTarget(target) {
+    return Boolean(
+      target?.closest?.(
+        "a, button, input, select, textarea, [role='button'], [contenteditable='true']"
+      )
+    );
+  }
+
+  // 给译文容器套上覆盖样式（不碰它原有的 display/margin 等内联样式）。
+  #applyOverlayStyles(wrapper, host) {
+    const hostStyle = getComputedStyle(host);
+    wrapper.classList.add(Translator.KISS_CLASS.overlay);
+    wrapper.style.position = "absolute";
+    wrapper.style.left = "0";
+    wrapper.style.top = "0";
+    wrapper.style.right = "0";
+    wrapper.style.bottom = "0";
+    wrapper.style.width = "auto";
+    wrapper.style.height = "auto";
+    wrapper.style.margin = "0";
+    wrapper.style.padding = hostStyle.padding;
+    wrapper.style.overflow = "hidden";
+    wrapper.style.pointerEvents = "none";
+    wrapper.style.zIndex = "10";
+    wrapper.style.background = this.#overlayBackgroundFor(host);
+    const inner = wrapper.querySelector(`.${Translator.KISS_CLASS.inner}`);
+    if (inner) {
+      inner.style.pointerEvents = "none";
+      inner.style.display = "block";
+      inner.style.width = "100%";
+      inner.style.height = "100%";
+    }
+    // 覆盖模式下没有“原文在上、译文在下”的分隔符。
+    wrapper
+      .querySelectorAll(`:scope > br, :scope > .${Translator.KISS_CLASS.space}`)
+      .forEach((sep) => {
+        sep.hidden = true;
+      });
+  }
+
+  // 取覆盖译文对应的原文文本：优先用翻译登记的原文节点（仅译文模式
+  // 下原文被移走时也能取到），否则用宿主内除译文容器外的文本。
+  #overlayOriginalText(wrapper, hostNode) {
+    const data = this.#translationNodes.get(wrapper);
+    if (data?.nodes?.length) {
+      return data.nodes.map((node) => node.textContent || "").join("");
+    }
+    return [...hostNode.childNodes]
+      .filter(
+        (node) => !node.classList?.contains(Translator.KISS_CLASS.warpper)
+      )
+      .map((node) => node.textContent || "")
+      .join("");
+  }
+
+  #applyOverlay(wrapper, hostNode) {
+    if (!wrapper || !hostNode || this.#overlayWrappers.has(wrapper)) return;
+    const state = this.#acquireOverlayHost(hostNode);
+    state.wrappers.add(wrapper);
+    this.#overlayWrappers.set(wrapper, {
+      host: hostNode,
+      originalText: this.#overlayOriginalText(wrapper, hostNode).trim(),
+    });
+    this.#applyOverlayStyles(wrapper, hostNode);
+    // 悬浮/点击挂在宿主元素上（冒泡到宿主），覆盖层本身保持
+    // pointer-events:none，永远不拦截到底层按钮的点击。
+    // 悬浮 = 看原文（气泡），点击 = 展开完整译文，二者分工不同。
+    if (!state.listeners) {
+      const onMouseOver = () => {
+        const overlay = [...state.wrappers][0];
+        if (overlay) this.#showOverlayBubble(state, overlay);
+      };
+      const onMouseOut = (event) => {
+        if (event.relatedTarget && hostNode.contains(event.relatedTarget)) {
+          return;
+        }
+        this.#hideOverlayBubble(state);
+      };
+      const onClick = (event) => {
+        // 交互宿主（按钮/链接等）上的点击属于页面本身的功能，
+        // 直接放行，不展开也不拦截，按钮照常能点。
+        if (this.#isInteractiveTarget(event.target)) return;
+        const truncated = [...state.wrappers].find((w) =>
+          w.classList.contains(Translator.KISS_CLASS.overlayTruncated)
+        );
+        if (truncated) this.#toggleOverlayExpanded(truncated);
+      };
+      state.listeners = { onMouseOver, onMouseOut, onClick };
+      hostNode.addEventListener("mouseover", onMouseOver);
+      hostNode.addEventListener("mouseout", onMouseOut);
+      hostNode.addEventListener("click", onClick);
+    }
+  }
+
+  // 撤掉覆盖样式，恢复为普通双语译文；宿主定位在最后一个覆盖译文移除时恢复。
+  #clearOverlay(wrapper) {
+    if (!wrapper || !this.#overlayWrappers.has(wrapper)) return;
+    const { host } = this.#overlayWrappers.get(wrapper);
+    const state = this.#overlayHosts.get(host);
+    if (state) {
+      this.#hideOverlayBubble(state);
+      state.wrappers.delete(wrapper);
+    }
+    wrapper.classList.remove(
+      Translator.KISS_CLASS.overlay,
+      Translator.KISS_CLASS.overlayTruncated,
+      Translator.KISS_CLASS.overlayExpanded
+    );
+    [
+      "position",
+      "left",
+      "top",
+      "right",
+      "bottom",
+      "width",
+      "height",
+      "minHeight",
+      "margin",
+      "padding",
+      "overflow",
+      "pointerEvents",
+      "zIndex",
+      "background",
+    ].forEach((prop) => {
+      wrapper.style[prop] = "";
+    });
+    const inner = wrapper.querySelector(`.${Translator.KISS_CLASS.inner}`);
+    if (inner) {
+      [
+        "fontSize",
+        "lineHeight",
+        "display",
+        "webkitLineClamp",
+        "webkitBoxOrient",
+        "overflow",
+        "pointerEvents",
+        "width",
+        "height",
+      ].forEach((prop) => {
+        inner.style[prop] = "";
+      });
+    }
+    wrapper
+      .querySelectorAll(`:scope > br, :scope > .${Translator.KISS_CLASS.space}`)
+      .forEach((sep) => {
+        sep.hidden = this.#rule.transOnly === "true";
+      });
+    this.#overlayWrappers.delete(wrapper);
+    if (host) this.#releaseOverlayHost(host);
+  }
+
+  // 覆盖层被移除时一并清理（气泡、监听、宿主定位恢复）。
+  #teardownOverlay(wrapper) {
+    this.#clearOverlay(wrapper);
+  }
+
+  // 自适应：先缩小字号到约 70% 并收紧行高、允许换行；仍放不下才截断，
+  // 并保留完整译文（悬浮气泡 + 点击展开），绝不只留一句被切断的话。
+  #fitOverlayText(wrapper) {
+    const inner = wrapper.querySelector(`.${Translator.KISS_CLASS.inner}`);
+    if (!inner || !wrapper.isConnected) return;
+    if (wrapper.classList.contains(Translator.KISS_CLASS.overlayExpanded)) {
+      return;
+    }
+    inner.style.fontSize = "";
+    inner.style.lineHeight = "";
+    inner.style.display = "block";
+    inner.style.webkitLineClamp = "";
+    inner.style.webkitBoxOrient = "";
+    inner.style.overflow = "hidden";
+    wrapper.classList.remove(Translator.KISS_CLASS.overlayTruncated);
+    const boxWidth = wrapper.clientWidth;
+    const boxHeight = wrapper.clientHeight;
+    if (!boxWidth || !boxHeight) return;
+    const isOverflow = () =>
+      inner.scrollHeight > boxHeight + 1 || inner.scrollWidth > boxWidth + 1;
+    if (!isOverflow()) return;
+    // 1. 缩小字号（每次 5%，下限 70%）并收紧行高，文本在盒内换行。
+    let pct = 100;
+    while (pct > 70 && isOverflow()) {
+      pct -= 5;
+      inner.style.fontSize = `${pct}%`;
+      inner.style.lineHeight = "1.25";
+      void inner.offsetHeight; // 强制重排后再量
+    }
+    if (!isOverflow()) return;
+    // 2. 仍放不下：按行截断并标明还有更多，完整译文走点击展开，
+    // 原文走悬浮气泡（见 #showOverlayBubble）。
+    const lineHeight =
+      parseFloat(getComputedStyle(inner).lineHeight) ||
+      parseFloat(getComputedStyle(inner).fontSize) * 1.25 ||
+      16;
+    const maxLines = Math.max(1, Math.floor(boxHeight / lineHeight));
+    inner.style.display = "-webkit-box";
+    inner.style.webkitBoxOrient = "vertical";
+    inner.style.webkitLineClamp = String(maxLines);
+    inner.style.overflow = "hidden";
+    wrapper.classList.add(Translator.KISS_CLASS.overlayTruncated);
+  }
+
+  // 悬浮气泡：显示原文（未翻译的文本），浮在元素上方（上方不够放下面），
+  // 不拦截点击；鼠标移开即恢复为译文覆盖层。
+  #showOverlayBubble(state, wrapper) {
+    const fullText = this.#overlayWrappers.get(wrapper)?.originalText;
+    if (!fullText) return;
+    this.#hideOverlayBubble(state);
+    const bubble = document.createElement("div");
+    bubble.className = Translator.KISS_CLASS.overlayBubble;
+    bubble.textContent = fullText;
+    bubble.style.cssText =
+      "position:fixed;z-index:999999;max-width:480px;padding:8px 10px;" +
+      "background:#ffffff;color:#111111;border:1px solid rgba(0,0,0,0.2);" +
+      "border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.25);" +
+      "font-size:14px;line-height:1.5;white-space:pre-wrap;word-break:break-word;" +
+      "pointer-events:none;visibility:hidden;";
+    document.body.appendChild(bubble);
+    state.bubble = bubble;
+    const host = this.#overlayWrappers.get(wrapper)?.host;
+    const rect = host?.getBoundingClientRect();
+    if (!rect) return;
+    const width = Math.min(bubble.offsetWidth, window.innerWidth - 16);
+    const height = bubble.offsetHeight;
+    let top = rect.top - height - 8;
+    if (top < 8) top = rect.bottom + 8;
+    const left = Math.max(
+      8,
+      Math.min(rect.left, window.innerWidth - width - 8)
+    );
+    bubble.style.width = `${width}px`;
+    bubble.style.top = `${top}px`;
+    bubble.style.left = `${left}px`;
+    bubble.style.visibility = "visible";
+  }
+
+  #hideOverlayBubble(state) {
+    if (state?.bubble) {
+      state.bubble.remove();
+      state.bubble = null;
+    }
+  }
+
+  // 点击展开/收起：展开时译文恢复全字号、完整显示并可向下溢出盖住下方内容，
+  // 但仍保持 pointer-events:none，底层按钮照常能点，再点一次收回。
+  #toggleOverlayExpanded(wrapper) {
+    const inner = wrapper.querySelector(`.${Translator.KISS_CLASS.inner}`);
+    if (!inner) return;
+    const host = this.#overlayWrappers.get(wrapper)?.host;
+    if (wrapper.classList.contains(Translator.KISS_CLASS.overlayExpanded)) {
+      wrapper.classList.remove(Translator.KISS_CLASS.overlayExpanded);
+      this.#applyOverlayStyles(wrapper, host);
+      this.#fitOverlayText(wrapper);
+      return;
+    }
+    const hostHeight = host?.getBoundingClientRect?.().height;
+    wrapper.classList.add(Translator.KISS_CLASS.overlayExpanded);
+    wrapper.style.height = "auto";
+    wrapper.style.minHeight = hostHeight ? `${hostHeight}px` : "";
+    wrapper.style.bottom = "auto";
+    wrapper.style.overflow = "visible";
+    wrapper.style.zIndex = "9999";
+    inner.style.fontSize = "";
+    inner.style.lineHeight = "";
+    inner.style.display = "block";
+    inner.style.webkitLineClamp = "";
+    inner.style.webkitBoxOrient = "";
+    inner.style.overflow = "visible";
+    inner.style.height = "auto";
+  }
+
+  #applyOverlayToExisting(node) {
+    this.#findTranslationWrappers(node).forEach((wrapper) => {
+      const host = wrapper.parentElement;
+      if (host) this.#applyOverlay(wrapper, host);
+      this.#fitOverlayText(wrapper);
+    });
+  }
+
+  #clearOverlayForNode(node) {
+    this.#findTranslationWrappers(node).forEach((wrapper) => {
+      this.#clearOverlay(wrapper);
+    });
   }
 
   // 按配置顺序轮换译文样式

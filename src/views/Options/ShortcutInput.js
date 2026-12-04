@@ -6,6 +6,7 @@ import { useEffect, useState, useRef } from "react";
 import { shortcutListener } from "../../libs/shortcut";
 import { useI18n } from "../../hooks/I18n";
 import { formatShortcutKey } from "../../libs/shortcutLabel";
+import { MAX_SHORTCUT_KEYS } from "../../config";
 
 export { formatShortcutKey } from "../../libs/shortcutLabel";
 
@@ -27,9 +28,13 @@ export default function ShortcutInput({
   const inputRef = useRef(null);
   const i18n = useI18n();
 
-  // 提交并保存录入的快捷键组合，并退出编辑状态
+  // 提交并保存录入的快捷键组合，并退出编辑状态。
+  // 只允许 1 或 2 个按键：空录入视为取消，不清空已有快捷键；
+  // 超过 2 个按键时只保留先按下的前 2 个。
   const commitChanges = () => {
-    onChange(editingKeys);
+    if (editingKeys.length > 0) {
+      onChange(editingKeys.slice(0, MAX_SHORTCUT_KEYS));
+    }
     setIsEditing(false);
   };
 
@@ -57,7 +62,7 @@ export default function ShortcutInput({
     const clearShortcut = shortcutListener((pressedKeys, event) => {
       event.preventDefault();
       event.stopPropagation();
-      setEditingKeys([...pressedKeys]);
+      setEditingKeys([...pressedKeys].slice(0, MAX_SHORTCUT_KEYS));
     });
 
     return () => {

@@ -54,7 +54,7 @@
     },
     "toggleTranslate": {
       "suggested_key": {
-        "default": "Alt+Q"
+        "default": "Alt+2"
       },
       "description": "__MSG_toggle_translate__"
     },
@@ -84,6 +84,12 @@
     },
     "openOptions": {
       "description": "__MSG_open_options__"
+    },
+    "toggleOverlay": {
+      "description": "__MSG_toggle_overlay__"
+    },
+    "revertOriginal": {
+      "description": "__MSG_revert_original__"
     }
   },
   "permissions": [

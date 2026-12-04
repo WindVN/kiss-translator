@@ -8,6 +8,8 @@ import {
   MSG_PUT_HTTPCACHE,
   MSG_TRANS_TOGGLE,
   MSG_TRANS_TOGGLE_ONLY,
+  MSG_TRANS_OVERLAY,
+  MSG_TRANS_REVERT,
   MSG_OPEN_OPTIONS,
   MSG_SAVE_RULE,
   MSG_EDIT_RULE,
@@ -29,6 +31,8 @@ import {
   MSG_LOCAL_AI_HOST,
   CMD_TOGGLE_TRANSLATE,
   CMD_TOGGLE_TRANSLATE_ONLY,
+  CMD_TOGGLE_OVERLAY,
+  CMD_REVERT_ORIGINAL,
   CMD_TOGGLE_STYLE,
   CMD_OPEN_OPTIONS,
   CMD_OPEN_TRANBOX,
@@ -565,6 +569,18 @@ async function addContextMenus(contextMenuType = 1) {
         contexts: pageContexts,
       });
       browser.contextMenus.create({
+        id: CMD_TOGGLE_OVERLAY,
+        parentId,
+        title: browser.i18n.getMessage("toggle_overlay"),
+        contexts: pageContexts,
+      });
+      browser.contextMenus.create({
+        id: CMD_REVERT_ORIGINAL,
+        parentId,
+        title: browser.i18n.getMessage("revert_original"),
+        contexts: pageContexts,
+      });
+      browser.contextMenus.create({
         id: CMD_TOGGLE_STYLE,
         parentId,
         title: browser.i18n.getMessage("toggle_style"),
@@ -932,6 +948,12 @@ browser.commands?.onCommand?.addListener?.((command) => {
     case CMD_TOGGLE_TRANSLATE_ONLY:
       sendTabMsg(MSG_TRANS_TOGGLE_ONLY);
       break;
+    case CMD_TOGGLE_OVERLAY:
+      sendTabMsg(MSG_TRANS_OVERLAY);
+      break;
+    case CMD_REVERT_ORIGINAL:
+      sendTabMsg(MSG_TRANS_REVERT);
+      break;
     case CMD_OPEN_TRANBOX:
       sendTabMsg(MSG_OPEN_TRANBOX);
       break;
@@ -968,6 +990,12 @@ browser?.contextMenus?.onClicked?.addListener?.(
         break;
       case CMD_TOGGLE_TRANSLATE_ONLY:
         sendTabMsg(MSG_TRANS_TOGGLE_ONLY);
+        break;
+      case CMD_TOGGLE_OVERLAY:
+        sendTabMsg(MSG_TRANS_OVERLAY);
+        break;
+      case CMD_REVERT_ORIGINAL:
+        sendTabMsg(MSG_TRANS_REVERT);
         break;
       case CMD_TOGGLE_STYLE:
         sendTabMsg(MSG_TRANS_TOGGLE_STYLE);

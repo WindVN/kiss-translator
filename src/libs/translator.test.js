@@ -2791,6 +2791,96 @@ describe("Translator rule styles", () => {
       }
     );
 
+    test("overlay mode covers the original in place without moving it", async () => {
+      const translator = createTranslator({ transOverlay: "true" });
+      await flushAsync();
+      await runFrame();
+      await runFrame();
+      const wrappers = document.querySelectorAll(
+        ".kiss-translator-wrapper.kiss-translator-overlay"
+      );
+      expect(wrappers).toHaveLength(30);
+      const wrapper = wrappers[0];
+      expect(wrapper.style.position).toBe("absolute");
+      expect(wrapper.style.pointerEvents).toBe("none");
+      // 原文留在布局里（只是被盖住），宿主被临时设为定位上下文。
+      expect(document.getElementById("root").textContent).toContain(
+        "Original paragraph 29"
+      );
+      expect(document.querySelector("#root p").style.position).toBe("relative");
+      // 悬浮显示原文，移开恢复译文覆盖层。
+      document
+        .querySelector("#root p")
+        .dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      const bubble = document.querySelector(".kiss-translator-overlay-bubble");
+      expect(bubble).not.toBeNull();
+      expect(bubble.textContent).toBe("Original paragraph 0");
+      document.querySelector("#root p").dispatchEvent(
+        new MouseEvent("mouseout", {
+          bubbles: true,
+          relatedTarget: document.body,
+        })
+      );
+      expect(
+        document.querySelector(".kiss-translator-overlay-bubble")
+      ).toBeNull();
+      translator.disable();
+      expect(
+        document.querySelectorAll(".kiss-translator-wrapper")
+      ).toHaveLength(0);
+      expect(document.querySelector("#root p").style.position).toBe("");
+    });
+
+    test("revert restores the original and clears overlay state", async () => {
+      const translator = createTranslator({ transOverlay: "true" });
+      await flushAsync();
+      await runFrame();
+      await runFrame();
+      expect(
+        document.querySelectorAll(".kiss-translator-wrapper")
+      ).toHaveLength(30);
+      translator.revert();
+      expect(
+        document.querySelectorAll(".kiss-translator-wrapper")
+      ).toHaveLength(0);
+      expect(document.getElementById("root").textContent).toContain(
+        "Original paragraph 29"
+      );
+      expect(document.querySelectorAll("#root p")).toHaveLength(30);
+      // 未翻译时 revert 什么都不做，不会抛错。
+      expect(() => translator.revert()).not.toThrow();
+    });
+
+    test("toggleOverlay switches to overlay without re-translating", async () => {
+      const translator = createTranslator({});
+      await flushAsync();
+      await runFrame();
+      await runFrame();
+      expect(apiTranslate).toHaveBeenCalledTimes(30);
+      expect(
+        document.querySelectorAll(
+          ".kiss-translator-wrapper.kiss-translator-overlay"
+        )
+      ).toHaveLength(0);
+      translator.toggleOverlay();
+      await flushAsync();
+      await runFrame();
+      expect(
+        document.querySelectorAll(
+          ".kiss-translator-wrapper.kiss-translator-overlay"
+        )
+      ).toHaveLength(30);
+      expect(apiTranslate).toHaveBeenCalledTimes(30);
+      // 再按一次覆盖快捷键：直接还原。
+      translator.toggleOverlay();
+      expect(
+        document.querySelectorAll(".kiss-translator-wrapper")
+      ).toHaveLength(0);
+      expect(document.getElementById("root").textContent).toContain(
+        "Original paragraph 29"
+      );
+    });
+
     test.each(["disable", "stop", "rescan"])(
       "discards queued rendering on %s",
       async (action) => {

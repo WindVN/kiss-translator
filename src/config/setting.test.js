@@ -30,6 +30,26 @@ describe("translation box defaults", () => {
     expect(DEFAULT_SETTING.autoTranslateClipboard).toBe(false);
   });
 
+  test("defaults to Alt+2 translate, Alt+1 overlay and Alt+` revert", () => {
+    const { DEFAULT_SHORTCUTS } = require("./setting");
+    expect(DEFAULT_SHORTCUTS.toggleTranslate).toEqual(["AltLeft", "Digit2"]);
+    expect(DEFAULT_SHORTCUTS.toggleOverlay).toEqual(["AltLeft", "Digit1"]);
+    expect(DEFAULT_SHORTCUTS.revertOriginal).toEqual(["AltLeft", "Backquote"]);
+    expect(DEFAULT_SHORTCUTS.toggleTransOnly).toEqual(["AltLeft", "KeyT"]);
+    // 每个快捷键最多 2 个物理按键。
+    Object.values(DEFAULT_SHORTCUTS).forEach((keys) => {
+      expect(keys.length).toBeGreaterThan(0);
+      expect(keys.length).toBeLessThanOrEqual(2);
+    });
+  });
+
+  test("auto translate by language is off by default", () => {
+    expect(DEFAULT_SETTING.autoTranslateLangs).toEqual({
+      enabled: false,
+      langs: {},
+    });
+  });
+
   test("does not enhance selection translation with context by default", () => {
     expect(DEFAULT_TRANBOX_SETTING.contextAwareTranslate).toBe(false);
   });

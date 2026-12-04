@@ -173,6 +173,7 @@ export const mergeRules = (baseRule, overrideRule) => {
     "toLang",
     "transOpen",
     "transOnly",
+    "transOverlay",
     "transOnlyRevert",
     "transOrder",
     "wrapOriginal",
@@ -376,6 +377,7 @@ export const checkRules = (rules) => {
         originalTextStyle,
         transOpen,
         transOnly,
+        transOverlay,
         transOnlyRevert,
         transOnlyRevertDelay,
         transOrder,
@@ -441,6 +443,7 @@ export const checkRules = (rules) => {
               : GLOBAL_KEY,
         transOpen: matchValue([GLOBAL_KEY, "true", "false"], transOpen),
         transOnly: matchValue([GLOBAL_KEY, "true", "false"], transOnly),
+        transOverlay: matchValue([GLOBAL_KEY, "true", "false"], transOverlay),
         transOnlyRevert: matchValue(
           [GLOBAL_KEY, "true", "false"],
           transOnlyRevert

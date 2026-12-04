@@ -34,5 +34,11 @@
   },
   "translate_image": {
     "message": "翻译图片"
+  },
+  "toggle_overlay": {
+    "message": "切换覆盖式翻译"
+  },
+  "revert_original": {
+    "message": "恢复原文"
   }
 }

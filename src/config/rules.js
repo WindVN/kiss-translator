@@ -96,6 +96,7 @@ export const DEFAULT_RULE = {
   injectJs: "", // 页面翻译开始时注入并运行的 JS 脚本
   // injectCss: "", // 注入CSS (作废)
   transOnly: GLOBAL_KEY, // 是否仅显示译文而不显示原文 (单语翻译)
+  transOverlay: GLOBAL_KEY, // 是否覆盖式翻译：译文盖在原文同一位置上，不改变布局
   transOnlyRevert: GLOBAL_KEY, // 仅译文模式下，鼠标悬浮时是否临时恢复显示原文
   transOnlyRevertDelay: GLOBAL_KEY, // 悬浮恢复原文的延迟时间 (秒)
   transOrder: GLOBAL_KEY, // 文本顺序：原文在上 ("original-first") 或 译文在上 ("translation-first")
@@ -155,6 +156,7 @@ export const GLOBLA_RULE = {
   injectJs: "",
   injectCss: "",
   transOnly: "false", // 默认保留原文，呈现双语对比形式
+  transOverlay: "false", // 默认不覆盖，覆盖模式需由快捷键或规则显式开启
   transOnlyRevert: "false",
   transOnlyRevertDelay: "0.5",
   // transTiming: OPT_TIMING_PAGESCROLL, // 翻译时机/鼠标悬停翻译 (暂时作废)

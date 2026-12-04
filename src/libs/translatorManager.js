@@ -26,11 +26,15 @@ import { ImageTranslateManager } from "./imageTranslate/imageTranslateManager";
 import {
   OPT_SHORTCUT_TRANSLATE,
   OPT_SHORTCUT_TRANSONLY,
+  OPT_SHORTCUT_OVERLAY,
+  OPT_SHORTCUT_REVERT,
   OPT_SHORTCUT_STYLE,
   OPT_SHORTCUT_POPUP,
   OPT_SHORTCUT_SETTING,
   MSG_TRANS_TOGGLE,
   MSG_TRANS_TOGGLE_ONLY,
+  MSG_TRANS_OVERLAY,
+  MSG_TRANS_REVERT,
   MSG_TRANS_TOGGLE_STYLE,
   MSG_TRANS_GETRULE,
   MSG_TRANS_PUTRULE,
@@ -940,6 +944,12 @@ export default class TranslatorManager {
       shortcutRegister(shortcuts[OPT_SHORTCUT_TRANSONLY], () =>
         run(MSG_TRANS_TOGGLE_ONLY)
       ),
+      shortcutRegister(shortcuts[OPT_SHORTCUT_OVERLAY], () =>
+        run(MSG_TRANS_OVERLAY)
+      ),
+      shortcutRegister(shortcuts[OPT_SHORTCUT_REVERT], () =>
+        run(MSG_TRANS_REVERT)
+      ),
       shortcutRegister(shortcuts[OPT_SHORTCUT_STYLE], () =>
         run(MSG_TRANS_TOGGLE_STYLE)
       ),
@@ -1090,6 +1100,8 @@ export default class TranslatorManager {
     const requiresTranslator = [
       MSG_TRANS_TOGGLE,
       MSG_TRANS_TOGGLE_ONLY,
+      MSG_TRANS_OVERLAY,
+      MSG_TRANS_REVERT,
       MSG_TRANS_TOGGLE_STYLE,
       MSG_TRANS_PUTRULE,
       MSG_MOUSEHOVER_TOGGLE,
@@ -1142,6 +1154,12 @@ export default class TranslatorManager {
         break;
       case MSG_TRANS_TOGGLE_ONLY:
         this._translator?.toggleTransOnly();
+        break;
+      case MSG_TRANS_OVERLAY:
+        this._translator?.toggleOverlay();
+        break;
+      case MSG_TRANS_REVERT:
+        this._translator?.revert();
         break;
       case MSG_TRANS_TOGGLE_STYLE:
         this._translator?.toggleStyle();

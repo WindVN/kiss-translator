@@ -7,6 +7,8 @@
 export const MSG_YOUTUBE_CAPTION_CACHE = "youtubeCaptionCache";
 export const CMD_TOGGLE_TRANSLATE = "toggleTranslate"; // 切换网页双语翻译
 export const CMD_TOGGLE_TRANSLATE_ONLY = "toggleTranslateOnly"; // 切换网页仅显示译文（单语翻译模式）
+export const CMD_TOGGLE_OVERLAY = "toggleOverlay"; // 切换覆盖式翻译（译文盖在原文上）
+export const CMD_REVERT_ORIGINAL = "revertOriginal"; // 强制还原原文
 export const CMD_TOGGLE_STYLE = "toggleStyle"; // 切换译文样式效果
 export const CMD_OPEN_OPTIONS = "openOptions"; // 打开选项配置页面
 export const CMD_OPEN_TRANBOX = "openTranbox"; // 开启划词翻译面板
@@ -25,6 +27,8 @@ export const MSG_EDIT_RULE = "edit_site_rule";
 export const MSG_RULE_EDITOR = "open_rule_editor";
 export const MSG_TRANS_TOGGLE = "toggle_translate"; // 广播切换双语翻译消息
 export const MSG_TRANS_TOGGLE_ONLY = "toggle_translate_only"; // 广播切换仅显示译文消息
+export const MSG_TRANS_OVERLAY = "toggle_overlay"; // 广播切换覆盖式翻译消息
+export const MSG_TRANS_REVERT = "revert_original"; // 广播强制还原原文消息（不是切换）
 export const MSG_TRANS_TOGGLE_STYLE = "toggle_styles"; // 广播切换译文样式消息
 export const MSG_OPEN_TRANBOX = "open_tranbox"; // 广播开启划词翻译面板消息
 export const MSG_TRANS_GETRULE = "trans_getrule"; // 获取网页匹配的特定规则
