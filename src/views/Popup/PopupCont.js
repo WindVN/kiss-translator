@@ -41,12 +41,13 @@ import {
   MSG_TRANS_PUTRULE,
   MSG_TRANS_GETRULE,
   MSG_SAVE_RULE,
+  MSG_SAVE_GLOBAL_RULE,
   MSG_TOUCH_TRANSLATE_MODE_SET,
   MSG_TOUCH_TRANSLATE_STATE,
   OPT_LANGS_FROM_REVERSED as OPT_LANGS_FROM,
   OPT_LANGS_TO_REVERSED as OPT_LANGS_TO,
 } from "../../config";
-import { saveRule } from "../../libs/rules";
+import { saveRule, saveGlobalRuleValues } from "../../libs/rules";
 import { getRulesWithDefault } from "../../libs/storage";
 import { logger } from "../../libs/log";
 import { getDomainOptions } from "../../libs/url";
@@ -520,13 +521,37 @@ export default function PopupCont({
           }
           return response?.rule;
         });
+        // 弹窗里改了目标语言，就把它同时写进全局规则（pattern "*"），
+        // 让它成为所有站点的默认目标语言，新站点不再回落到简体中文。
+        // 已用“保存本站规则”存过的个人站点规则仍可覆盖这个默认值。
+        // 全局保存失败不影响当前页的规则更新，只记一条日志。
+        if (Object.prototype.hasOwnProperty.call(values, "toLang")) {
+          const toLang = values.toLang;
+          if (typeof toLang === "string" && toLang) {
+            try {
+              if (isExt && isContent) {
+                await sendBgMsg(MSG_SAVE_GLOBAL_RULE, { toLang });
+              } else {
+                await saveGlobalRuleValues({ toLang });
+              }
+            } catch (error) {
+              logger.child("popup").error("save global target language", error);
+            }
+          }
+        }
       } finally {
         ruleUpdatePendingRef.current -= 1;
         if (activeRef.current)
           setRuleUpdatePending(ruleUpdatePendingRef.current);
       }
     },
-    [canTranslatePage, isInCurrentBlacklist, dispatchPageAction, updateRule]
+    [
+      canTranslatePage,
+      isInCurrentBlacklist,
+      dispatchPageAction,
+      updateRule,
+      isContent,
+    ]
   );
   const putRuleValue = useCallback(
     (name, value, options) => putRuleValues({ [name]: value }, options),

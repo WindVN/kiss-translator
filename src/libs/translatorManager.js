@@ -31,6 +31,7 @@ import {
   OPT_SHORTCUT_STYLE,
   OPT_SHORTCUT_POPUP,
   OPT_SHORTCUT_SETTING,
+  DEFAULT_TRANBOX_SHORTCUT,
   MSG_TRANS_TOGGLE,
   MSG_TRANS_TOGGLE_ONLY,
   MSG_TRANS_OVERLAY,
@@ -55,6 +56,24 @@ import {
   MSG_IMAGE_SCREENSHOT,
   MSG_TRANSLATE_IMAGE,
 } from "../config/msg";
+
+// 划词面板快捷键是否与 manifest 的 openTranbox 命令（Alt+S）冲突：
+// Chrome 命令不区分左右 Alt，默认划词快捷键 Alt+S
+// （DEFAULT_TRANBOX_SHORTCUT）一旦页内注册，一次按键会同时触发
+// 浏览器命令和页内快捷键，因此扩展模式下跳过注册。
+const isManifestTranboxKey = (keys) => {
+  if (!Array.isArray(keys) || keys.length !== 2) return false;
+  if (
+    Array.isArray(DEFAULT_TRANBOX_SHORTCUT) &&
+    keys.length === DEFAULT_TRANBOX_SHORTCUT.length &&
+    keys.every((key) => DEFAULT_TRANBOX_SHORTCUT.includes(key))
+  )
+    return true;
+  return (
+    keys.includes("KeyS") &&
+    (keys.includes("AltLeft") || keys.includes("AltRight"))
+  );
+};
 
 /**
  * 前台翻译业务的总生命周期管理器。
@@ -181,6 +200,11 @@ export default class TranslatorManager {
       if (!this.#isIframe) {
         this.#registerMenus();
       }
+    } else if (!this.#transboxOnly && !this.#isUserscript && !this.#isIframe) {
+      // 扩展模式：浏览器命令已接管 Alt+2（翻译）和 Alt+K（弹窗），
+      // 只在顶层页内注册没有 manifest 建议键的操作，避免一次按键触发两次。
+      // 子 iframe 不注册：扩展模式没有顶层页面的 window 消息转发。
+      this.#registerShortcuts();
     }
 
     if (!this.#transboxOnly) {
@@ -937,29 +961,60 @@ export default class TranslatorManager {
     const run = this.#isIframe
       ? (action) => sendTopMsg(action)
       : (action) => this.#processActions({ action });
-    this.#clearShortcuts = [
-      shortcutRegister(shortcuts[OPT_SHORTCUT_TRANSLATE], () =>
-        run(MSG_TRANS_TOGGLE)
-      ),
-      shortcutRegister(shortcuts[OPT_SHORTCUT_TRANSONLY], () =>
-        run(MSG_TRANS_TOGGLE_ONLY)
-      ),
-      shortcutRegister(shortcuts[OPT_SHORTCUT_OVERLAY], () =>
-        run(MSG_TRANS_OVERLAY)
-      ),
-      shortcutRegister(shortcuts[OPT_SHORTCUT_REVERT], () =>
-        run(MSG_TRANS_REVERT)
-      ),
-      shortcutRegister(shortcuts[OPT_SHORTCUT_STYLE], () =>
-        run(MSG_TRANS_TOGGLE_STYLE)
-      ),
-      shortcutRegister(shortcuts[OPT_SHORTCUT_POPUP], () =>
-        run(MSG_POPUP_TOGGLE)
-      ),
-      shortcutRegister(tranboxSetting?.tranboxShortcut, () =>
-        run(MSG_TRANSBOX_TOGGLE)
-      ),
-    ];
+    if (this.#isUserscript) {
+      this.#clearShortcuts = [
+        shortcutRegister(shortcuts[OPT_SHORTCUT_TRANSLATE], () =>
+          run(MSG_TRANS_TOGGLE)
+        ),
+        shortcutRegister(shortcuts[OPT_SHORTCUT_TRANSONLY], () =>
+          run(MSG_TRANS_TOGGLE_ONLY)
+        ),
+        shortcutRegister(shortcuts[OPT_SHORTCUT_OVERLAY], () =>
+          run(MSG_TRANS_OVERLAY)
+        ),
+        shortcutRegister(shortcuts[OPT_SHORTCUT_REVERT], () =>
+          run(MSG_TRANS_REVERT)
+        ),
+        shortcutRegister(shortcuts[OPT_SHORTCUT_STYLE], () =>
+          run(MSG_TRANS_TOGGLE_STYLE)
+        ),
+        shortcutRegister(shortcuts[OPT_SHORTCUT_POPUP], () =>
+          run(MSG_POPUP_TOGGLE)
+        ),
+        shortcutRegister(tranboxSetting?.tranboxShortcut, () =>
+          run(MSG_TRANSBOX_TOGGLE)
+        ),
+      ];
+    } else {
+      // 扩展模式：只注册没有 manifest 建议键的操作。Alt+2（翻译）和
+      // Alt+K（弹窗）走浏览器命令，页内再注册会一次按键触发两次。
+      // Alt+1 在此不再表示覆盖翻译，而是与 Alt+T 同义：切换仅显示译文。
+      this.#clearShortcuts = [
+        shortcutRegister(shortcuts[OPT_SHORTCUT_OVERLAY], () =>
+          run(MSG_TRANS_TOGGLE_ONLY)
+        ),
+        shortcutRegister(shortcuts[OPT_SHORTCUT_TRANSONLY], () =>
+          run(MSG_TRANS_TOGGLE_ONLY)
+        ),
+        shortcutRegister(shortcuts[OPT_SHORTCUT_REVERT], () =>
+          run(MSG_TRANS_REVERT)
+        ),
+        shortcutRegister(shortcuts[OPT_SHORTCUT_STYLE], () =>
+          run(MSG_TRANS_TOGGLE_STYLE)
+        ),
+      ];
+      // 划词面板默认快捷键是 Alt+S（DEFAULT_TRANBOX_SHORTCUT），与
+      // manifest 的 openTranbox 命令是同一个键；Chrome 命令不区分左右
+      // Alt，一次按键会同时触发浏览器命令和页内快捷键，因此跳过注册，
+      // 改用其他组合键的用户仍可在页内注册。
+      if (!isManifestTranboxKey(tranboxSetting?.tranboxShortcut)) {
+        this.#clearShortcuts.push(
+          shortcutRegister(tranboxSetting?.tranboxShortcut, () =>
+            run(MSG_TRANSBOX_TOGGLE)
+          )
+        );
+      }
+    }
     // 设置页只从顶层页面打开：沙箱 iframe 可能禁止弹出新窗口。
     if (!this.#isIframe) {
       this.#clearShortcuts.push(

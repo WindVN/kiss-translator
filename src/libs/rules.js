@@ -540,3 +540,30 @@ export const saveRule = async (curRule) => {
   await saveEdit(STOKEY_RULES, (rules) => applySavedRule(rules, curRule));
   trySyncRules();
 };
+
+/**
+ * 把字段写到已存的全局规则（pattern "*"）上，让它成为所有站点的默认值。
+ * 与 saveRule 不同：saveRule 会拿站点规则与全局规则做差分压缩，只存
+ * 与全局不同的字段；这里直接改全局条目本身，不经过差分压缩，否则
+ * 新值会被当成“与全局相同”压缩掉。没有全局条目时从 GLOBLA_RULE 新建一条。
+ * 个人站点规则仍可覆盖这里保存的默认值。
+ */
+export const saveGlobalRuleValues = async (values) => {
+  const patch = Object.fromEntries(
+    Object.entries(values || {}).filter(
+      ([, value]) => value !== undefined && value !== null && value !== ""
+    )
+  );
+  if (!Object.keys(patch).length) return;
+  await saveEdit(STOKEY_RULES, (rules) => {
+    const list = Array.isArray(rules) ? [...rules] : [];
+    const index = list.findIndex((rule) => rule?.pattern === GLOBAL_KEY);
+    if (index >= 0) {
+      list[index] = { ...list[index], ...patch };
+    } else {
+      list.unshift({ ...GLOBLA_RULE, ...patch });
+    }
+    return list;
+  });
+  trySyncRules();
+};

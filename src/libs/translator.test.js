@@ -2881,6 +2881,60 @@ describe("Translator rule styles", () => {
       );
     });
 
+    test("toggleTransOnly reverts to the original when translation-only is active", async () => {
+      const translator = createTranslator({ transOnly: "true" });
+      await flushAsync();
+      await runFrame();
+      await runFrame();
+      expect(
+        document.querySelectorAll(".kiss-translator-wrapper")
+      ).toHaveLength(30);
+      translator.toggleTransOnly();
+      expect(
+        document.querySelectorAll(".kiss-translator-wrapper")
+      ).toHaveLength(0);
+      expect(translator.rule.transOnly).toBe("false");
+      expect(document.getElementById("root").textContent).toContain(
+        "Original paragraph 29"
+      );
+    });
+
+    test("toggleTransOnly switches bilingual translation to translation-only", async () => {
+      const translator = createTranslator({});
+      await flushAsync();
+      await runFrame();
+      await runFrame();
+      expect(
+        document.querySelectorAll(".kiss-translator-wrapper")
+      ).toHaveLength(30);
+      translator.toggleTransOnly();
+      await flushAsync();
+      await runFrame();
+      expect(translator.rule.transOnly).toBe("true");
+      // 原文被移走，只剩译文。
+      expect(
+        document.querySelectorAll("template.kiss-translator-backup")
+      ).toHaveLength(30);
+      expect(document.getElementById("root").textContent).not.toContain(
+        "Original paragraph 29"
+      );
+    });
+
+    test("toggleTransOnly enables translation-only when not translating", async () => {
+      const translator = createTranslator({ transOpen: "false" });
+      translator.toggleTransOnly();
+      await flushAsync();
+      await runFrame();
+      await runFrame();
+      expect(translator.rule.transOnly).toBe("true");
+      expect(
+        document.querySelectorAll(".kiss-translator-wrapper")
+      ).toHaveLength(30);
+      expect(
+        document.querySelectorAll("template.kiss-translator-backup")
+      ).toHaveLength(30);
+    });
+
     test.each(["disable", "stop", "rescan"])(
       "discards queued rendering on %s",
       async (action) => {

@@ -1708,11 +1708,82 @@ describe("TranslatorManager SPA lifecycle", () => {
       expect(findShortcut(shortcuts.setting)).toBeDefined();
     });
 
-    test("the extension registers no page shortcuts in any frame", () => {
-      createManager({ setting }).start();
+    test("the extension registers no page shortcuts in a child frame", () => {
       createManager({ isIframe: true, setting }).start();
 
       expect(shortcutRegister).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("extension shortcuts", () => {
+    const shortcuts = {
+      translate: ["AltLeft", "Digit2"],
+      overlay: ["AltLeft", "Digit1"],
+      transonly: ["AltLeft", "KeyT"],
+      revert: ["AltLeft", "Backquote"],
+      style: ["AltLeft", "KeyC"],
+      popup: ["AltLeft", "KeyK"],
+      setting: ["AltLeft", "KeyO"],
+    };
+    const tranboxShortcut = ["AltLeft", "KeyS"];
+    const setting = {
+      shortcuts,
+      tranboxSetting: { transOpen: true, tranboxShortcut },
+    };
+    const registeredKeys = () =>
+      shortcutRegister.mock.calls.map(([keys]) => JSON.stringify(keys ?? null));
+    const findShortcut = (keys) =>
+      shortcutRegister.mock.calls.find(
+        ([registered]) => JSON.stringify(registered) === JSON.stringify(keys)
+      );
+    const press = (keys) => {
+      const registration = findShortcut(keys);
+      expect(registration).toBeDefined();
+      registration[1]();
+    };
+
+    test("the top frame registers only actions without a manifest key", () => {
+      createManager({ setting }).start();
+
+      const keys = registeredKeys();
+      expect(keys).toContain(JSON.stringify(shortcuts.overlay));
+      expect(keys).toContain(JSON.stringify(shortcuts.transonly));
+      expect(keys).toContain(JSON.stringify(shortcuts.revert));
+      expect(keys).toContain(JSON.stringify(shortcuts.style));
+      expect(keys).toContain(JSON.stringify(shortcuts.setting));
+      // Alt+2（翻译）和 Alt+K（弹窗）走浏览器命令，页内不再注册。
+      expect(keys).not.toContain(JSON.stringify(shortcuts.translate));
+      expect(keys).not.toContain(JSON.stringify(shortcuts.popup));
+      // 默认划词快捷键 Alt+S 与 manifest 的 openTranbox 命令冲突，不注册。
+      expect(keys).not.toContain(JSON.stringify(tranboxShortcut));
+    });
+
+    test("Alt+1 and Alt+T both toggle translation-only, Alt+` reverts", () => {
+      createManager({ setting }).start();
+
+      press(shortcuts.overlay);
+      expect(mockTranslatorInstances[0].toggleTransOnly).toHaveBeenCalledTimes(
+        1
+      );
+      press(shortcuts.transonly);
+      expect(mockTranslatorInstances[0].toggleTransOnly).toHaveBeenCalledTimes(
+        2
+      );
+      expect(mockTranslatorInstances[0].toggleOverlay).not.toHaveBeenCalled();
+      press(shortcuts.revert);
+      expect(mockTranslatorInstances[0].revert).toHaveBeenCalledTimes(1);
+    });
+
+    test("a customized tranbox shortcut is registered in extension mode", () => {
+      const customTranbox = ["AltLeft", "KeyX"];
+      createManager({
+        setting: {
+          shortcuts,
+          tranboxSetting: { transOpen: true, tranboxShortcut: customTranbox },
+        },
+      }).start();
+
+      expect(registeredKeys()).toContain(JSON.stringify(customTranbox));
     });
   });
 

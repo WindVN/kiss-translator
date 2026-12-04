@@ -2308,6 +2308,15 @@ export const I18N = {
     zh_TW: `「切換覆蓋式翻譯」快速鍵`,
     vi: 'Phím tắt "Dịch phủ lên chữ gốc"',
   },
+  toggle_transonly_paste_shortcut: {
+    zh: `"仅显示译文"快捷键`,
+    en: `"Translation Only" Shortcut`,
+    zh_TW: `「僅顯示譯文」快速鍵`,
+    ja: `「翻訳のみ表示」ショートカット`,
+    ko: `"번역문만 표시" 단축키`,
+    tr: `"Yalnızca Çeviri" Kısayolu`,
+    vi: 'Phím tắt "Chỉ hiển thị bản dịch"',
+  },
   revert_original_shortcut: {
     zh: `"恢复原文"快捷键`,
     en: `"Revert to Original" Shortcut`,

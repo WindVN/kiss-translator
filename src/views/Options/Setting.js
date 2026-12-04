@@ -125,8 +125,8 @@ function ShortcutSettings() {
           <ShortcutItem
             action={OPT_SHORTCUT_OVERLAY}
             label={i18n(
-              "toggle_overlay_shortcut",
-              '"Overlay Translation" Shortcut'
+              "toggle_transonly_paste_shortcut",
+              '"Translation Only" Shortcut'
             )}
           />
         </Grid>

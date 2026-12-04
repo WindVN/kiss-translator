@@ -4,6 +4,7 @@ import {
   matchesRulePattern,
   matchRule,
   saveRule,
+  saveGlobalRuleValues,
 } from "./rules";
 import { getDisabledSubRules, getRulesWithDefault, saveEdit } from "./storage";
 import { loadOrFetchSubRules } from "./subRules";
@@ -383,6 +384,55 @@ describe("rules enabled state", () => {
       );
     }
   );
+
+  describe("saveGlobalRuleValues", () => {
+    beforeEach(() => {
+      jest.clearAllMocks();
+      saveEdit.mockImplementation(async (_key, update) => ({
+        value: update(await getRulesWithDefault()),
+        changed: true,
+      }));
+    });
+
+    test("updates the stored global entry in place and keeps site rules", async () => {
+      getRulesWithDefault.mockResolvedValue([
+        { pattern: "example.com", selector: "article", toLang: "fr" },
+        { ...GLOBLA_RULE },
+      ]);
+
+      await saveGlobalRuleValues({ toLang: "en" });
+
+      const result = (await saveEdit.mock.results[0].value).value;
+      expect(result).toHaveLength(2);
+      expect(result[0]).toMatchObject({
+        pattern: "example.com",
+        selector: "article",
+        toLang: "fr",
+      });
+      expect(result[1]).toMatchObject({ pattern: "*", toLang: "en" });
+      expect(result[1].apiSlug).toBe(GLOBLA_RULE.apiSlug);
+    });
+
+    test("creates a global entry when none is stored", async () => {
+      getRulesWithDefault.mockResolvedValue([
+        { pattern: "example.com", selector: "article" },
+      ]);
+
+      await saveGlobalRuleValues({ toLang: "vi" });
+
+      const result = (await saveEdit.mock.results[0].value).value;
+      expect(result).toHaveLength(2);
+      expect(result[0]).toMatchObject({ pattern: "*", toLang: "vi" });
+      expect(result[1]).toMatchObject({ pattern: "example.com" });
+    });
+
+    test("does nothing for an empty patch", async () => {
+      await saveGlobalRuleValues({});
+      await saveGlobalRuleValues({ toLang: "" });
+
+      expect(saveEdit).not.toHaveBeenCalled();
+    });
+  });
 
   test("normalizes enabled field when checking imported rules", () => {
     const rules = checkRules([

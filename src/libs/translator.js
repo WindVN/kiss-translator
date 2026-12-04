@@ -5953,16 +5953,22 @@ overflow-wrap: anywhere !important;`;
     this.#enabled || this.#terminologyLoading ? this.disable() : this.enable();
   }
 
+  // 切换仅显示译文（译文直接盖住原文位置）：未翻译时以仅译文模式开启；
+  // 已是仅译文模式时再按一次直接还原原文；双语模式中切换到仅译文。
   toggleTransOnly() {
     if (!this.#enabled) {
       this.#rule.transOnly = "true";
       this.#rule.transOverlay = "false";
       this.enable();
-    } else {
-      const newValue = this.#rule.transOnly === "true" ? "false" : "true";
-      // 仅译文模式会把原文移走，覆盖模式要求原文留在布局里被盖住，二者互斥。
-      this.updateRule({ transOnly: newValue, transOverlay: "false" });
+      return;
     }
+    if (this.#rule.transOnly === "true") {
+      // 已是仅译文模式：再按一次直接还原，避免用户被盖住的原文困住。
+      this.revert();
+      return;
+    }
+    // 仅译文模式会把原文移走，覆盖模式要求原文留在布局里被盖住，二者互斥。
+    this.updateRule({ transOnly: "true", transOverlay: "false" });
   }
 
   // 强制还原原文：不是切换。已翻译就关闭并恢复原文和标题，

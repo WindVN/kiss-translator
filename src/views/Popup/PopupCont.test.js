@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import PopupCont from "./PopupCont";
 import { getVisibleServices } from "./services";
 import { tryClearCaches } from "../../libs/cache";
-import { saveRule } from "../../libs/rules";
+import { saveRule, saveGlobalRuleValues } from "../../libs/rules";
 import { isCurrentPopupDocument } from "../../libs/popupDocument";
 import { getRulesWithDefault } from "../../libs/storage";
 import * as focusModality from "../../hooks/focusModality";
@@ -103,7 +103,10 @@ jest.mock("../../libs/log", () =>
     }))()
   )
 );
-jest.mock("../../libs/rules", () => ({ saveRule: jest.fn() }));
+jest.mock("../../libs/rules", () => ({
+  saveRule: jest.fn(),
+  saveGlobalRuleValues: jest.fn(),
+}));
 jest.mock("../../libs/storage", () => ({
   getRulesWithDefault: jest.fn(async () => []),
 }));
@@ -267,6 +270,8 @@ describe("PopupCont capability parity", () => {
     mockContextSetting = { blacklist: "" };
     saveRule.mockReset();
     saveRule.mockResolvedValue({ changed: true });
+    saveGlobalRuleValues.mockReset();
+    saveGlobalRuleValues.mockResolvedValue(undefined);
     getRulesWithDefault.mockReset();
     getRulesWithDefault.mockResolvedValue([]);
     mockCss.mockClear();
@@ -1141,6 +1146,36 @@ describe("PopupCont capability parity", () => {
     });
     expect(languages()).toEqual(["en", "fr"]);
     expect(mockSendTabMsg).toHaveBeenCalledTimes(2);
+    view.cleanup();
+  });
+
+  test("saves a popup target-language change as the global default", async () => {
+    let rule = { fromLang: "en", toLang: "fr" };
+    const processActions = jest.fn(({ args }) => {
+      rule = { ...rule, ...args };
+      return { rule };
+    });
+    const view = renderPopupCont(
+      { rule: { fromLang: "en", toLang: "fr" }, processActions },
+      { statefulRule: true }
+    );
+    await flushEffects();
+    const swap = view.container.querySelector(".kt-popup-swap");
+
+    await act(async () => {
+      swap.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await flushEffects();
+    await flushEffects();
+
+    expect(processActions).toHaveBeenCalledWith({
+      action: MSG_TRANS_PUTRULE,
+      args: { fromLang: "fr", toLang: "en" },
+    });
+    expect(saveGlobalRuleValues).toHaveBeenCalledTimes(1);
+    expect(saveGlobalRuleValues).toHaveBeenCalledWith({ toLang: "en" });
     view.cleanup();
   });
 
