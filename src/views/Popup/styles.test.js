@@ -33,7 +33,7 @@ describe("toolbar popup sizing", () => {
     const shellRule = getRuleBodies(".kt-popup-shell")[0];
     const scrollRule = getRuleBodies(".kt-popup-scroll")[0];
 
-    expect(shellRule).toContain("width: 396px");
+    expect(shellRule).toContain("width: 380px");
     expect(shellRule).toContain("max-width: none");
     expect(shellRule).toContain("min-width: 0");
     expect(shellRule).toContain("max-height: none");
@@ -59,10 +59,17 @@ describe("toolbar popup sizing", () => {
     expect(POPUP_STYLES).not.toMatch(/--kt-onpri\s*:/);
   });
 
-  test("does not clip service focus rings or change layout for open menus", () => {
+  test("scrolls the service row horizontally without clipping inset focus rings", () => {
     const servicesRule = getRuleBodies(".kt-popup-services")[0];
-    expect(servicesRule).toContain("overflow: visible");
-    expect(servicesRule).not.toContain("overflow: hidden");
+    // ENGINE 是横向滚动的 chip 行：纵向 hidden、横向 auto、无可见滚动条；
+    // 焦点环为内嵌式（inset），不依赖 overflow 可见来保环。
+    expect(servicesRule).toContain("overflow-x: auto");
+    expect(servicesRule).toContain("overflow-y: hidden");
+    expect(servicesRule).toContain("scrollbar-width: none");
+    expect(servicesRule).not.toContain("overflow: visible");
+    expect(getRuleBodies(".kt-popup-services::-webkit-scrollbar")[0]).toContain(
+      "display: none"
+    );
     expect(POPUP_STYLES).not.toContain("kt-popup-services--open");
     expect(POPUP_STYLES).not.toContain("kt-popup-style-chips--open");
     // 展开态不得画主色环（那会被读成鼠标也带焦点框），只允许底色加深。
@@ -280,7 +287,7 @@ describe("popup menus", () => {
     expect(source).toContain("NARROW_SEGMENT_CHECKMARK_EXEMPTION");
   });
 
-  test("menu geometry follows the spec: gap 12, chip 32, switch 52x32 with press states", () => {
+  test("menu geometry follows the spec: gap 12, chip 32, switch 44x26 sliding on transform", () => {
     expect(
       getRuleBodies(".kt-popup-pattern-option.MuiMenuItem-root")[0]
     ).toContain("gap: 12px");
@@ -303,25 +310,25 @@ describe("popup menus", () => {
     );
     expect(getRuleBodies(".kt-popup-style-chip")[0]).toContain("height: 32px");
     const switchRule = getRuleBodies(".kt-popup-switch")[0];
-    expect(switchRule).toContain("width: 52px");
-    expect(switchRule).toContain("height: 32px");
-    expect(switchRule).toContain("border: 1.5px solid var(--kt-line)");
+    expect(switchRule).toContain("width: 44px");
+    expect(switchRule).toContain("height: 26px");
+    expect(switchRule).not.toContain("border: 1.5px solid var(--kt-line)");
     const thumbRule = getRuleBodies(".kt-popup-switch > span")[0];
-    expect(thumbRule).toContain("width: 16px");
-    expect(thumbRule).toContain("height: 16px");
+    expect(thumbRule).toContain("width: 20px");
+    expect(thumbRule).toContain("height: 20px");
+    // 滑块以 transform 平移（非 left），按压态不再放大滑块。
     const checkedThumbRule = getRuleBodies(
       '.kt-popup-switch[data-checked="true"] > span'
     )[0];
-    expect(checkedThumbRule).toContain("width: 24px");
-    expect(checkedThumbRule).toContain("height: 24px");
-    const pressRule = getRuleBodies(
-      "button:active > .kt-popup-switch > span"
-    )[0];
-    expect(pressRule).toContain("width: 28px");
-    const pressCheckedRule = getRuleBodies(
-      'button:active > .kt-popup-switch[data-checked="true"] > span'
-    )[0];
-    expect(pressCheckedRule).toContain("left: 21px");
+    expect(checkedThumbRule).toContain("transform: translateX(18px)");
+    expect(
+      getRuleBodies("button:active > .kt-popup-switch > span")
+    ).toHaveLength(0);
+    expect(
+      getRuleBodies(
+        'button:active > .kt-popup-switch[data-checked="true"] > span'
+      )
+    ).toHaveLength(0);
   });
 
   test("popup light-mode defaults consume tokens instead of hardcoded literals", () => {
@@ -348,23 +355,25 @@ describe("popup menus", () => {
 });
 
 describe("segmented track tokens", () => {
-  test("tracks drop to sf0 and the selected segment carries secc/onsecc", () => {
-    expect(getRuleBodies(".kt-popup-services-block")[0]).toContain(
-      "background: var(--kt-sf0)"
-    );
+  test("display mode keeps a glass track with a sliding thumb; service chips use the light pill", () => {
+    // DISPLAY 分段是玻璃药丸 + 滑动拇指（拇指底色为 on 14% 的 color-mix）。
     expect(getRuleBodies(".kt-popup-display-mode")[0]).toContain(
-      "background: var(--kt-sf0)"
+      "background: var(--kt-popup-glass)"
     );
-    expect(getRuleBodies(".kt-popup-segment-indicator")[0]).toContain(
-      "background: var(--kt-secc)"
-    );
-    // 指示器即 services 分段的选中段承载，服务行选中文字色同批切换 onsecc。
     expect(
-      getRuleBodies('.kt-popup-service[aria-checked="true"]')[0]
-    ).toContain("color: var(--kt-onsecc)");
+      getRuleBodies(".kt-popup-display-mode .kt-popup-segment-indicator")[0]
+    ).toContain("background: color-mix(in srgb, var(--kt-on) 14%");
     expect(
       getRuleBodies('.kt-popup-display-mode button[aria-checked="true"]')[0]
-    ).toContain("color: var(--kt-onsecc)");
+    ).toContain("color: var(--kt-on)");
+    // ENGINE 不再用分段指示器：选中 chip 是浅色药丸 + 深色字。
+    expect(
+      getRuleBodies('.kt-popup-service[aria-checked="true"]')[0]
+    ).toContain("background: var(--kt-popup-pill-bg)");
+    expect(
+      getRuleBodies('.kt-popup-service[aria-checked="true"]')[0]
+    ).toContain("color: var(--kt-popup-pill-ink)");
+    expect(POPUP_STYLES).not.toContain("kt-popup-services-block");
   });
 });
 
@@ -390,19 +399,22 @@ describe("persistent global feature segments", () => {
     );
   });
 
-  test("shares available width without inheriting blocked site dimming", () => {
+  test("lays the three tools out as glass tiles without inheriting blocked site dimming", () => {
     const groupRule = getRuleBodies(".kt-popup-global-features")[0];
     const segmentRule = getRuleBodies(".kt-popup-global-feature")[0];
-    expect(groupRule).toContain("height: 38px");
-    expect(groupRule).toContain("display: flex");
-    expect(groupRule).toContain("border: 1px solid var(--kt-sf4)");
-    expect(groupRule).toContain("border-radius: 12px");
-    expect(segmentRule).toContain("flex: 1");
-    expect(segmentRule).toContain("min-width: 0");
-    expect(segmentRule).toContain("height: 36px");
+    expect(groupRule).toContain("display: grid");
+    expect(groupRule).toContain(
+      "grid-template-columns: repeat(3, minmax(0,1fr))"
+    );
+    expect(groupRule).toContain("gap: 8px");
+    expect(groupRule).not.toContain("border:");
+    expect(segmentRule).toContain("min-height: 76px");
+    expect(segmentRule).toContain("border-radius: 22px");
+    expect(segmentRule).toContain("flex-direction: column");
+    expect(segmentRule).toContain("background: var(--kt-popup-glass)");
     expect(
-      getRuleBodies(".kt-popup-global-feature + .kt-popup-global-feature")[0]
-    ).toContain("border-left: 1px solid var(--kt-sf4)");
+      getRuleBodies(".kt-popup-global-feature + .kt-popup-global-feature")
+    ).toHaveLength(0);
     const featureRules = parseTopLevelRules(POPUP_STYLES).filter((rule) =>
       rule.members.some((selector) =>
         selector.includes("kt-popup-global-feature")
@@ -421,10 +433,13 @@ describe("persistent global feature segments", () => {
     const enabledRule = getRuleBodies(
       '.kt-popup-global-feature[aria-pressed="true"]'
     )[0];
-    expect(enabledRule).toContain("background: var(--kt-secc)");
-    expect(enabledRule).toContain("color: var(--kt-onsecc)");
+    expect(enabledRule).toContain("var(--kt-popup-accent)");
+    expect(enabledRule).toContain("color: var(--kt-on)");
+    expect(
+      getRuleBodies('.kt-popup-global-feature[aria-pressed="true"]::after')[0]
+    ).toContain("background: var(--kt-popup-accent)");
     expect(getRuleBodies(".kt-popup-global-feature")[0]).toContain(
-      "color: var(--kt-onv)"
+      "color: var(--kt-popup-secondary)"
     );
     expect(
       getRuleBodies('.kt-popup-global-feature[aria-busy="true"]')[0]
@@ -432,17 +447,25 @@ describe("persistent global feature segments", () => {
     expect(
       getRuleBodies('.kt-popup-global-feature[data-error="true"]')[0]
     ).toContain("color: var(--kt-err)");
+    // 瓷砖标签永不截断：短标签 + 换行，不用 ellipsis。
     expect(getRuleBodies(".kt-popup-global-feature > span")[0]).toContain(
+      "line-height: 1.3"
+    );
+    expect(getRuleBodies(".kt-popup-global-feature > span")[0]).not.toContain(
       "text-overflow: ellipsis"
     );
     expect(
       getRuleBodies(".kt-popup-global-feature:focus-visible")[0]
-    ).toContain("box-shadow: inset");
+    ).toContain(
+      "box-shadow: inset 0 0 0 2px var(--kt-popup-focus, var(--kt-pri))"
+    );
     expect(
       getRuleBodies(
         '.kt-popup-global-feature[aria-pressed="true"]:focus-visible'
       )[0]
-    ).toContain("box-shadow: inset 0 0 0 2px var(--kt-onsecc)");
+    ).toContain(
+      "box-shadow: inset 0 0 0 2px var(--kt-popup-focus, var(--kt-pri))"
+    );
   });
 });
 

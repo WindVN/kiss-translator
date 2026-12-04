@@ -107,8 +107,6 @@ describe("menu surfaces must not call focus directly", () => {
         path.join("views", "Options", "SubtitleSegmentationPlayground.js"),
         path.join("views", "Options", "SyncSetting.js"),
         path.join("views", "Popup", "PopupTextPanel.js"),
-        // 上游 dev 文件：支持菜单关闭后对触发锚的程序化回焦，非菜单面，与 TocDrawer/PdfWorkspace 同类豁免。
-        path.join("views", "Popup", "SupportButton.js"),
         path.join("views", "Popup", "index.js"),
         path.join("views", "Selection", "TranForm.js"),
       ].sort()

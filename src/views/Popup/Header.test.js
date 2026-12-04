@@ -28,7 +28,7 @@ jest.mock("../../hooks/I18n", () => ({
 
 jest.mock("../../components/Logo", () => () => null);
 
-describe("Popup Header support menu", () => {
+describe("Popup Header more menu", () => {
   let container;
   let root;
   let originalWindowOpen;
@@ -50,7 +50,14 @@ describe("Popup Header support menu", () => {
     window.open = originalWindowOpen;
   });
 
-  test("places support, settings and close in the content header", () => {
+  const openMoreMenu = (scope = document) =>
+    act(() => scope.querySelector('[aria-label="popup_more_actions"]').click());
+
+  const moreMenuItems = (scope = document.body) => [
+    ...scope.querySelectorAll('[role="menuitem"]'),
+  ];
+
+  test("places settings, more and close in the content header", () => {
     const openSettings = jest.fn();
     const onClose = jest.fn();
     act(() =>
@@ -61,20 +68,14 @@ describe("Popup Header support menu", () => {
     );
     expect(
       Array.from(buttons, (button) => button.getAttribute("aria-label"))
-    ).toEqual([
-      "popup_support",
-      "file_translate_title",
-      "image_screenshot_translate",
-      "setting",
-      "close",
-    ]);
-    act(() => buttons[3].click());
+    ).toEqual(["setting", "popup_more_actions", "close"]);
+    act(() => buttons[0].click());
     expect(openSettings).toHaveBeenCalledTimes(1);
-    act(() => buttons[4].click());
+    act(() => buttons[2].click());
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  test("keeps the content support menu inside its shadow theme root", () => {
+  test("keeps the content more menu inside its shadow theme root", () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
     const shadow = host.attachShadow({ mode: "open" });
@@ -86,19 +87,20 @@ describe("Popup Header support menu", () => {
     act(() =>
       root.render(<Header onClose={jest.fn()} openSettings={jest.fn()} />)
     );
-    const sponsor = themeRoot.querySelector('[aria-label="popup_support"]');
-    act(() => sponsor.click());
+    const more = themeRoot.querySelector('[aria-label="popup_more_actions"]');
+    act(() => more.click());
     const items = shadow.querySelectorAll('[role="menuitem"]');
-    expect(items).toHaveLength(2);
+    // 内容态无“在新窗口打开”项：文件、截图、评价、赞助四项。
+    expect(items).toHaveLength(4);
     expect(document.body.querySelector('[role="menuitem"]')).toBeNull();
-    act(() => items[0].click());
+    act(() => items[2].click());
     expect(window.open).toHaveBeenCalledWith(
       REVIEW_URL,
       "_blank",
       "noopener,noreferrer"
     );
     expect(shadow.querySelector('[role="menuitem"]')).toBeNull();
-    expect(shadow.activeElement).toBe(sponsor);
+    expect(shadow.activeElement).toBe(more);
   });
 
   test("unsupported screenshot leaves popup open", async () => {
@@ -110,8 +112,9 @@ describe("Popup Header support menu", () => {
     const close = jest.spyOn(window, "close").mockImplementation(() => {});
     sendTabMsg.mockClear();
     act(() => root.render(<Header />));
+    openMoreMenu();
     await act(async () =>
-      container
+      document.body
         .querySelector('[aria-label="image_screenshot_translate"]')
         .click()
     );
@@ -120,25 +123,29 @@ describe("Popup Header support menu", () => {
     close.mockRestore();
   });
 
-  test("localizes the screenshot button tooltip and accessible name in English", () => {
+  test("localizes the screenshot menu item and accessible name in English", () => {
     useI18n.mockReturnValue(newI18n("en"));
     act(() => root.render(<Header />));
-    const button = container.querySelector(
+    act(() => document.querySelector('[aria-label="More actions"]').click());
+    const item = document.body.querySelector(
       '[aria-label="Screenshot Translate"]'
     );
-    expect(button).not.toBeNull();
-    expect(button.title).toBe("Screenshot Translate");
+    expect(item).not.toBeNull();
+    expect(item.title).toBe("Screenshot Translate");
   });
 
   test.each([false, true])(
-    "opens file translation from either header (content: %s)",
+    "opens file translation from the more menu (content: %s)",
     async (isContent) => {
       openFileTranslatePage.mockClear();
       act(() =>
         root.render(<Header onClose={isContent ? jest.fn() : undefined} />)
       );
+      openMoreMenu();
       await act(async () =>
-        container.querySelector('[aria-label="file_translate_title"]').click()
+        document.body
+          .querySelector('[aria-label="file_translate_title"]')
+          .click()
       );
       expect(openFileTranslatePage).toHaveBeenCalledTimes(1);
     }
@@ -154,8 +161,9 @@ describe("Popup Header support menu", () => {
     act(() =>
       root.render(<Header onClose={onClose} processActions={processActions} />)
     );
+    openMoreMenu();
     await act(async () =>
-      container
+      document.body
         .querySelector('[aria-label="image_screenshot_translate"]')
         .click()
     );
@@ -174,8 +182,9 @@ describe("Popup Header support menu", () => {
     act(() =>
       root.render(<Header onClose={onClose} processActions={processActions} />)
     );
+    openMoreMenu();
     await act(async () =>
-      container
+      document.body
         .querySelector('[aria-label="image_screenshot_translate"]')
         .click()
     );
@@ -187,8 +196,9 @@ describe("Popup Header support menu", () => {
     sendTabMsg.mockClear();
     const close = jest.spyOn(window, "close").mockImplementation(() => {});
     act(() => root.render(<Header />));
+    openMoreMenu();
     await act(async () =>
-      container
+      document.body
         .querySelector('[aria-label="image_screenshot_translate"]')
         .click()
     );
@@ -197,43 +207,51 @@ describe("Popup Header support menu", () => {
     close.mockRestore();
   });
 
-  test("places Sponsor before the window and settings actions", () => {
+  test("orders the more menu after settings: file, screenshot, separate window, review, support", () => {
     act(() => {
       root.render(
         <Header openSeparateWindow={jest.fn()} openSettings={jest.fn()} />
       );
     });
 
-    const sponsor = container.querySelector('[aria-label="popup_support"]');
-    const separate = container.querySelector(
-      '[aria-label="open_separate_window"]'
+    const actions = container.querySelectorAll(
+      ".kt-popup-header__actions button"
     );
+    expect(
+      Array.from(actions, (button) => button.getAttribute("aria-label"))
+    ).toEqual(["setting", "popup_more_actions"]);
     const settings = container.querySelector('[aria-label="setting"]');
+    const more = container.querySelector('[aria-label="popup_more_actions"]');
+    expect(settings.compareDocumentPosition(more)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
 
-    expect(sponsor.compareDocumentPosition(separate)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING
-    );
-    expect(separate.compareDocumentPosition(settings)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING
-    );
+    openMoreMenu();
+    expect(
+      moreMenuItems().map((item) => item.getAttribute("aria-label"))
+    ).toEqual([
+      "file_translate_title",
+      "image_screenshot_translate",
+      "open_separate_window",
+      "comment_support",
+      "appreciate_support",
+    ]);
   });
 
-  test("keeps review and sponsorship actions in an anchored menu", () => {
+  test("keeps review and sponsorship actions in the anchored more menu", () => {
     act(() => {
       root.render(
         <Header openSeparateWindow={jest.fn()} openSettings={jest.fn()} />
       );
     });
 
-    const sponsor = container.querySelector('[aria-label="popup_support"]');
-    act(() => sponsor.click());
+    openMoreMenu();
+    const menuItems = moreMenuItems();
+    expect(menuItems).toHaveLength(5);
+    expect(menuItems[3].textContent).toContain("comment_support");
+    expect(menuItems[4].textContent).toContain("appreciate_support");
 
-    const menuItems = document.body.querySelectorAll('[role="menuitem"]');
-    expect(menuItems).toHaveLength(2);
-    expect(menuItems[0].textContent).toContain("comment_support");
-    expect(menuItems[1].textContent).toContain("appreciate_support");
-
-    act(() => menuItems[1].click());
+    act(() => menuItems[4].click());
     expect(window.open).toHaveBeenCalledWith(
       SUPPORT_URL,
       "_blank",
@@ -251,8 +269,10 @@ describe("Popup Header support menu", () => {
     expect(container.querySelector(".kt-popup-brand-button").title).toBe(
       `${process.env.REACT_APP_NAME || "KISS Translator"} v${process.env.REACT_APP_VERSION}`
     );
-    act(() => container.querySelector('[aria-label="popup_support"]').click());
-    act(() => document.body.querySelector('[role="menuitem"]').click());
+    openMoreMenu();
+    act(() =>
+      document.body.querySelector('[aria-label="comment_support"]').click()
+    );
 
     expect(window.open).toHaveBeenCalledWith(
       REVIEW_URL,
@@ -329,9 +349,14 @@ describe("Popup Header support menu", () => {
 
     expect(
       container.querySelectorAll(".kt-popup-header__actions button")
-    ).toHaveLength(5);
+    ).toHaveLength(2);
+    // 文件/截图已收进 "…" 菜单，不再直接挂在顶栏。
     expect(
       container.querySelector('[aria-label="image_screenshot_translate"]')
+    ).toBeNull();
+    openMoreMenu();
+    expect(
+      document.body.querySelector('[aria-label="image_screenshot_translate"]')
     ).not.toBeNull();
     expect(container.querySelector(".kt-popup-header__global")).toBeNull();
     expect(container.querySelector(".kt-popup-header__badge")).toBeNull();

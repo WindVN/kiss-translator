@@ -140,6 +140,26 @@ const labels = {
   popup_disable_site: ["在此网站停用", "Disable on this site", "在此網站停用"],
   popup_cache_cleared: ["已清除", "Cleared", "已清除"],
   popup_cache_failed: ["清除失败", "Clear failed", "清除失敗"],
+  // 液态玻璃弹窗重设计的新文案：分区标题、开关说明、高级折叠与页内工具短标签。
+  popup_more_actions: ["更多操作", "More actions", "更多操作"],
+  popup_section_display: ["显示", "Display", "顯示"],
+  popup_section_engine: ["引擎", "Engine", "引擎"],
+  popup_section_automation: ["自动化", "Automation", "自動化"],
+  popup_section_on_page_tools: ["页内工具", "On-page tools", "頁內工具"],
+  popup_autoscan_desc: [
+    "自动查找需要翻译的文本",
+    "Find text to translate automatically",
+    "自動尋找需要翻譯的文字",
+  ],
+  popup_richtext_desc: [
+    "保留链接与格式",
+    "Keep links and formatting",
+    "保留連結與格式",
+  ],
+  popup_tile_selection: ["划词", "Selection", "劃詞"],
+  popup_tile_hover: ["悬停", "Hover", "懸停"],
+  popup_tile_input: ["输入框", "Input box", "輸入框"],
+  popup_advanced: ["高级", "Advanced", "進階"],
 };
 
 // Provide English fallbacks for languages without popup-specific translations.

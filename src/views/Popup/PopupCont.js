@@ -1,4 +1,3 @@
-import { supportsTouch } from "../../libs/touchCapability";
 import TouchTranslateControl from "../../components/TouchTranslateControl";
 import { scriptFocus } from "../../hooks/focusModality";
 import {
@@ -10,6 +9,8 @@ import {
   useState,
 } from "react";
 import { ArrowDropDownRoundedIcon } from "../../components/icons";
+import { ArrowForwardRoundedIcon } from "../../components/icons";
+import { AutorenewRoundedIcon } from "../../components/icons";
 import { BookmarkAddRoundedIcon } from "../../components/icons";
 import { BlockRoundedIcon } from "../../components/icons";
 import { CheckRoundedIcon } from "../../components/icons";
@@ -23,8 +24,6 @@ import { RadioButtonCheckedIcon } from "../../components/icons";
 import { RadioButtonUncheckedIcon } from "../../components/icons";
 import { RestartAltRoundedIcon } from "../../components/icons";
 import { SwapHorizRoundedIcon } from "../../components/icons";
-import { TranslateRoundedIcon } from "../../components/icons";
-import { UndoRoundedIcon } from "../../components/icons";
 import IconButton from "@mui/material/IconButton";
 import MenuItem from "@mui/material/MenuItem";
 import {
@@ -59,7 +58,11 @@ import { useOverviewShortcuts } from "../../hooks/Commands";
 import { isInBlacklist } from "../../libs/blacklist";
 import { useSetting } from "../../hooks/Setting";
 import ApiProviderIcon from "../../components/ApiProviderIcon";
-import { COLLAPSED_SERVICE_LIMIT, getVisibleServices } from "./services";
+import {
+  COLLAPSED_SERVICE_LIMIT,
+  getServiceDotColor,
+  getVisibleServices,
+} from "./services";
 import CompactLanguageSelect from "./CompactLanguageSelect";
 import PopupStylePreview from "./PopupStylePreview";
 import PopupMenu from "./PopupMenu";
@@ -166,6 +169,9 @@ export default function PopupCont({
   const [savedPatterns, setSavedPatterns] = useState([]);
   const [openMenu, setOpenMenu] = useState(null);
   const [saveStatus, setSaveStatus] = useState("idle");
+  // 高级分区默认收起；互换按钮每次点击翻转 180°（纯视觉，不影响语言状态）。
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [swapRotated, setSwapRotated] = useState(false);
   const [editorOpening, setEditorOpening] = useState(false);
   const [editorError, setEditorError] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -776,9 +782,6 @@ export default function PopupCont({
     () => getVisibleServices(services, apiSlug, false),
     [services, apiSlug]
   );
-  const serviceIndex = visibleServices.findIndex(
-    (service) => service.key === apiSlug
-  );
   const hiddenServiceCount = services.length - visibleServices.length;
   const activeStyle = allTextStyles.find(
     (style) => style.styleSlug === textStyle
@@ -803,9 +806,10 @@ export default function PopupCont({
     hasRichText: i18n("richtext_alt"),
     isPlainText: i18n("plain_text_translate"),
   };
-  const pageOptions = ["autoScan", "scanAll", "hasRichText", "isPlainText"];
   const pageShortcut = shortcutMap.page.join("+");
-  const translationLabel = isInCurrentBlacklist
+  // 主按钮文案：分支口径与旧翻译状态文案一致，唯已译态按新设计显示
+  // "显示原文"（旧 translationLabel 的已译分支为 "已翻译"）。
+  const goLabel = isInCurrentBlacklist
     ? i18n("popup_restore_site")
     : !canTranslatePage
       ? i18n("popup_unavailable")
@@ -816,7 +820,7 @@ export default function PopupCont({
           : translationBusy
             ? i18n("popup_translating")
             : translationEnabled
-              ? i18n("popup_translated")
+              ? i18n("popup_show_original")
               : i18n("popup_translate_page");
   const actionLabel = isInCurrentBlacklist
     ? i18n("popup_restore_site")
@@ -859,6 +863,52 @@ export default function PopupCont({
       : saved
         ? CheckRoundedIcon
         : BookmarkAddRoundedIcon;
+  // AUTOMATION 行：上两行带一行说明，下两行（高级折叠内）只有名称。
+  const optionDescriptions = {
+    autoScan: i18n("popup_autoscan_desc"),
+    hasRichText: i18n("popup_richtext_desc"),
+  };
+  const renderOptionRow = (name) => (
+    <button
+      type="button"
+      className="kt-popup-option-row"
+      role="switch"
+      aria-label={fieldLabels[name]}
+      aria-checked={enabledValue(rule?.[name])}
+      key={name}
+      disabled={blockedControls}
+      onClick={() =>
+        void putRuleValue(
+          name,
+          name === "isPlainText"
+            ? !enabledValue(rule?.[name])
+            : String(!enabledValue(rule?.[name]))
+        )
+      }
+    >
+      <span className="kt-popup-option-row__text">
+        <span className="kt-popup-option-row__name">
+          <span>{fieldLabels[name]}</span>
+          {isDirty(name) && (
+            <span
+              className="kt-popup-dirty-dot kt-popup-dirty-dot--inline"
+              aria-hidden="true"
+            />
+          )}
+        </span>
+        {optionDescriptions[name] && (
+          <small className="kt-popup-option-row__desc">
+            {optionDescriptions[name]}
+          </small>
+        )}
+      </span>
+      <span
+        className="kt-popup-switch"
+        data-checked={enabledValue(rule?.[name])}
+        aria-hidden="true"
+      />
+    </button>
+  );
 
   return (
     <section className="kt-popup-content">
@@ -866,331 +916,36 @@ export default function PopupCont({
         className={`kt-popup-hero${translationEnabled ? " kt-popup-hero--translated" : ""}${isInCurrentBlacklist ? " kt-popup-hero--blocked" : ""}${translationBusy && hasEnabledServices ? " kt-popup-hero--busy" : ""}${translationUnavailable ? " kt-popup-hero--no-service" : ""}`}
         aria-busy={translationInProgress}
       >
-        <div className="kt-popup-hero__main">
-          <div className="kt-popup-site-row">
-            <span className="kt-popup-favicon" aria-hidden="true">
-              {favicon ? (
-                <img src={favicon} alt="" onError={() => setFavicon("")} />
-              ) : (
-                <LanguageRoundedIcon />
-              )}
-            </span>
-            <button
-              type="button"
-              className="kt-popup-pattern-button"
-              title={selectedDomain}
-              aria-label={i18n("popup_match_scope")}
-              aria-haspopup="menu"
-              aria-expanded={openMenu?.name === "pattern"}
-              disabled={!domainOptions.length}
-              onClick={(event) => showMenu("pattern", event)}
-            >
-              <span>{selectedDomain || i18n("popup_unavailable")}</span>
-              <ArrowDropDownRoundedIcon aria-hidden="true" />
-            </button>
-            {isInCurrentBlacklist && (
-              <span className="kt-popup-blocked-badge">
-                <DoNotDisturbOnRoundedIcon aria-hidden="true" />
-                {i18n("popup_site_disabled")}
-              </span>
+        <div className="kt-popup-site-row">
+          <span className="kt-popup-favicon" aria-hidden="true">
+            {favicon ? (
+              <img src={favicon} alt="" onError={() => setFavicon("")} />
+            ) : (
+              <LanguageRoundedIcon />
             )}
-          </div>
-          <div
-            className="kt-popup-language-row"
-            aria-disabled={blockedControls}
-          >
-            <div className="kt-popup-language">
-              <CompactLanguageSelect
-                value={fromLang}
-                ariaLabel={i18n("from_lang")}
-                options={OPT_LANGS_FROM}
-                disabled={blockedControls}
-                changed={isDirty("fromLang")}
-                onChange={(event) =>
-                  void putRuleValue("fromLang", event.target.value)
-                }
-              />
-            </div>
-            <IconButton
-              className="kt-popup-swap"
-              disabled={blockedControls || isAutoSource}
-              title={i18n("swap_languages")}
-              aria-label={i18n("swap_languages")}
-              onClick={handleSwapLanguages}
-            >
-              <SwapHorizRoundedIcon />
-            </IconButton>
-            <div className="kt-popup-language">
-              <CompactLanguageSelect
-                value={toLang}
-                ariaLabel={i18n("to_lang")}
-                options={OPT_LANGS_TO}
-                disabled={blockedControls}
-                changed={isDirty("toLang")}
-                onChange={(event) =>
-                  void putRuleValue("toLang", event.target.value)
-                }
-              />
-            </div>
-          </div>
-        </div>
-        <div className="kt-popup-translate-action">
+          </span>
           <button
             type="button"
-            className="kt-popup-translate-button"
-            aria-label={actionLabel}
-            aria-pressed={translationEnabled}
-            aria-busy={translationInProgress}
-            title={
-              isInCurrentBlacklist
-                ? i18n("popup_restore_scope_hint").replace(
-                    "{domain}",
-                    restorePattern || selectedDomain
-                  )
-                : translationUnavailable
-                  ? i18n("popup_no_services")
-                  : `${actionLabel}${pageShortcut ? ` (${pageShortcut})` : ""}`
-            }
-            disabled={
-              (!canTranslatePage && !isInCurrentBlacklist) ||
-              translationUnavailable ||
-              translationTogglePending ||
-              blacklistPending
-            }
-            onClick={() =>
-              void (isInCurrentBlacklist
-                ? handleRemoveFromBlacklist()
-                : handleTransToggle(!translationEnabled))
-            }
+            className="kt-popup-pattern-button"
+            title={selectedDomain}
+            aria-label={i18n("popup_match_scope")}
+            aria-haspopup="menu"
+            aria-expanded={openMenu?.name === "pattern"}
+            disabled={!domainOptions.length}
+            onClick={(event) => showMenu("pattern", event)}
           >
-            <span className="kt-popup-translate-icon">
-              {isInCurrentBlacklist ? (
-                <RestartAltRoundedIcon />
-              ) : (
-                <TranslateRoundedIcon />
-              )}
-            </span>
-            {translationEnabled && !isInCurrentBlacklist && (
-              <>
-                <span className="kt-popup-undo-icon">
-                  <UndoRoundedIcon />
-                </span>
-                <span className="kt-popup-translate-check">
-                  <CheckRoundedIcon />
-                </span>
-              </>
-            )}
+            <span>{selectedDomain || i18n("popup_unavailable")}</span>
+            <ArrowDropDownRoundedIcon aria-hidden="true" />
           </button>
-          <span
-            className={`kt-popup-translate-label${translationError && hasEnabledServices ? " kt-popup-translate-label--error" : ""}`}
-            role="status"
-          >
-            <span>{translationLabel}</span>
-            {translationEnabled &&
-              !translationBusy &&
-              !isInCurrentBlacklist &&
-              !translationError && (
-                <span className="kt-popup-translate-hover-label">
-                  {i18n("popup_show_original")}
-                </span>
-              )}
-          </span>
-        </div>
-      </div>
-      <div className="kt-popup-settings-grid" aria-disabled={blockedControls}>
-        <div className="kt-popup-services-block">
-          {hasEnabledServices ? (
-            <>
-              <div
-                className="kt-popup-services"
-                role="radiogroup"
-                aria-label={i18n("translate_service")}
-                onKeyDown={handleRadioKeyDown}
-                style={{
-                  gridTemplateColumns: `repeat(${Math.max(1, visibleServices.length)}, minmax(0, 1fr))`,
-                }}
-              >
-                {serviceIndex >= 0 && (
-                  <span
-                    className="kt-popup-segment-indicator"
-                    aria-hidden="true"
-                    style={{
-                      width: `${100 / visibleServices.length}%`,
-                      transform: `translateX(${serviceIndex * 100}%)`,
-                    }}
-                  />
-                )}
-                {visibleServices.map((service) => (
-                  <button
-                    type="button"
-                    className="kt-popup-service"
-                    role="radio"
-                    aria-checked={service.key === apiSlug}
-                    key={service.key}
-                    title={service.name}
-                    disabled={blockedControls}
-                    onClick={() => void putRuleValue("apiSlug", service.key)}
-                  >
-                    <ApiProviderIcon
-                      apiType={service.type}
-                      className="kt-service-logo"
-                      lightSurface
-                    />
-                    <span className="kt-popup-service__name">
-                      {service.name}
-                    </span>
-                  </button>
-                ))}
-              </div>
-              {services.length > COLLAPSED_SERVICE_LIMIT && (
-                <button
-                  type="button"
-                  className="kt-popup-more-service"
-                  aria-label={i18n("popup_more_services")}
-                  aria-haspopup="menu"
-                  aria-expanded={openMenu?.name === "service"}
-                  disabled={blockedControls}
-                  onClick={(event) => showMenu("service", event)}
-                >
-                  +{hiddenServiceCount}
-                  <ExpandMoreRoundedIcon aria-hidden="true" />
-                </button>
-              )}
-              {dirtyDot("apiSlug")}
-            </>
-          ) : (
-            <div className="kt-popup-services-empty" role="status">
-              <LanguageRoundedIcon aria-hidden="true" />
-              <span>{i18n("popup_no_services")}</span>
-            </div>
-          )}
-        </div>
-        <button
-          type="button"
-          className="kt-popup-style-select"
-          aria-label={i18n("text_style_alt")}
-          aria-haspopup="menu"
-          aria-expanded={openMenu?.name === "style"}
-          disabled={blockedControls}
-          onClick={(event) => showMenu("style", event)}
-        >
-          <span className="kt-popup-style-label">{i18n("popup_style")}</span>
-          <span className="kt-popup-style-value">
-            <PopupStylePreview
-              styleSlug={textStyle}
-              previewCode={
-                activeStyle ? getCompactStylePreviewCode(activeStyle) : ""
-              }
-              label={activeStyle?.styleName || textStyle}
-            />
-          </span>
-          <ExpandMoreRoundedIcon aria-hidden="true" />
-          {dirtyDot("textStyle")}
-        </button>
-        <div
-          className="kt-popup-display-mode"
-          role="radiogroup"
-          aria-label={i18n("popup_display_mode")}
-          onKeyDown={handleRadioKeyDown}
-        >
-          <span
-            className="kt-popup-segment-indicator"
-            aria-hidden="true"
-            style={{
-              transform: `translateX(${enabledValue(transOnly) ? 100 : 0}%)`,
-            }}
-          />
-          {/* NARROW_SEGMENT_CHECKMARK_EXEMPTION: popup 弹层 40px 高微型分段、
-              选项文案 ≤4 字，按 M3 分段规范特别豁免移除 Checkmark，
-              纯 secondaryContainer 呈现。 */}
-          {[false, true].map((only) => (
-            <button
-              type="button"
-              role="radio"
-              key={String(only)}
-              aria-checked={enabledValue(transOnly) === only}
-              disabled={blockedControls}
-              onClick={() => void putRuleValue("transOnly", String(only))}
-            >
-              {i18n(only ? "popup_translation_only" : "popup_bilingual")}
-            </button>
-          ))}
-          {dirtyDot("transOnly")}
-        </div>
-        {pageOptions.map((name) => (
-          <button
-            type="button"
-            className="kt-popup-option-row"
-            role="switch"
-            aria-label={fieldLabels[name]}
-            aria-checked={enabledValue(rule?.[name])}
-            key={name}
-            disabled={blockedControls}
-            onClick={() =>
-              void putRuleValue(
-                name,
-                name === "isPlainText"
-                  ? !enabledValue(rule?.[name])
-                  : String(!enabledValue(rule?.[name]))
-              )
-            }
-          >
-            <span>
-              <span>{fieldLabels[name]}</span>
-              {isDirty(name) && (
-                <span
-                  className="kt-popup-dirty-dot kt-popup-dirty-dot--inline"
-                  aria-hidden="true"
-                />
-              )}
+          {isInCurrentBlacklist && (
+            <span className="kt-popup-blocked-badge">
+              <DoNotDisturbOnRoundedIcon aria-hidden="true" />
+              {i18n("popup_site_disabled")}
             </span>
-            <span
-              className="kt-popup-switch"
-              data-checked={enabledValue(rule?.[name])}
-              aria-hidden="true"
-            />
-          </button>
-        ))}
-        <div
-          className={`kt-popup-rule-actions${supportsTouch() && !blockedControls ? " kt-popup-rule-actions--touch" : ""}`}
-        >
-          {canEditRule || isDisabledPage ? (
-            <button
-              type="button"
-              className="kt-popup-editor-button"
-              title={i18n(
-                editorOpening
-                  ? "popup_editor_opening"
-                  : editorError
-                    ? "popup_editor_failed"
-                    : "popup_edit_rule"
-              )}
-              aria-busy={editorOpening}
-              data-error={editorError}
-              disabled={blockedControls || editorOpening}
-              onClick={() => void handleOpenRuleEditor()}
-            >
-              <span>
-                {i18n(
-                  editorOpening
-                    ? "popup_editor_opening"
-                    : editorError
-                      ? "popup_editor_failed"
-                      : "popup_edit_rule"
-                )}
-              </span>
-              {editorOpening ? (
-                <OpenInNewRoundedIcon aria-hidden="true" />
-              ) : (
-                <HighlightAltRoundedIcon aria-hidden="true" />
-              )}
-            </button>
-          ) : (
-            <span />
           )}
           <button
             type="button"
-            className={`kt-popup-save-button${saveStatus === "error" ? " kt-popup-save-button--error" : dirtyFields.length ? " kt-popup-save-button--dirty" : saved ? " kt-popup-save-button--saved" : ""}`}
+            className={`kt-popup-save-chip${saveStatus === "error" ? " kt-popup-save-chip--error" : dirtyFields.length ? " kt-popup-save-chip--dirty" : saved ? " kt-popup-save-chip--saved" : ""}`}
             disabled={
               blockedControls ||
               !selectedDomain ||
@@ -1216,15 +971,282 @@ export default function PopupCont({
             <SaveIcon aria-hidden="true" />
             <span>{saveLabel}</span>
           </button>
-          {!blockedControls && (
-            <TouchTranslateControl
-              processActions={dispatchTouchAction}
-              inlineFeedback
-              compact
+        </div>
+        <div className="kt-popup-language-row" aria-disabled={blockedControls}>
+          <div className="kt-popup-language">
+            <CompactLanguageSelect
+              value={fromLang}
+              ariaLabel={i18n("from_lang")}
+              options={OPT_LANGS_FROM}
+              disabled={blockedControls}
+              changed={isDirty("fromLang")}
+              onChange={(event) =>
+                void putRuleValue("fromLang", event.target.value)
+              }
             />
+          </div>
+          <IconButton
+            className={`kt-popup-swap${swapRotated ? " kt-popup-swap--rotated" : ""}`}
+            disabled={blockedControls || isAutoSource}
+            title={i18n("swap_languages")}
+            aria-label={i18n("swap_languages")}
+            onClick={() => {
+              setSwapRotated((value) => !value);
+              handleSwapLanguages();
+            }}
+          >
+            <SwapHorizRoundedIcon />
+          </IconButton>
+          <div className="kt-popup-language">
+            <CompactLanguageSelect
+              value={toLang}
+              ariaLabel={i18n("to_lang")}
+              options={OPT_LANGS_TO}
+              disabled={blockedControls}
+              changed={isDirty("toLang")}
+              onChange={(event) =>
+                void putRuleValue("toLang", event.target.value)
+              }
+            />
+          </div>
+        </div>
+        <button
+          type="button"
+          className={`kt-popup-translate-button${translationError && hasEnabledServices ? " kt-popup-translate-label--error" : ""}`}
+          aria-label={actionLabel}
+          aria-pressed={translationEnabled}
+          aria-busy={translationInProgress}
+          title={
+            isInCurrentBlacklist
+              ? i18n("popup_restore_scope_hint").replace(
+                  "{domain}",
+                  restorePattern || selectedDomain
+                )
+              : translationUnavailable
+                ? i18n("popup_no_services")
+                : `${actionLabel}${pageShortcut ? ` (${pageShortcut})` : ""}`
+          }
+          disabled={
+            (!canTranslatePage && !isInCurrentBlacklist) ||
+            translationUnavailable ||
+            translationTogglePending ||
+            blacklistPending
+          }
+          onClick={() =>
+            void (isInCurrentBlacklist
+              ? handleRemoveFromBlacklist()
+              : handleTransToggle(!translationEnabled))
+          }
+        >
+          <span className="kt-popup-translate-button__label">{goLabel}</span>
+          <span
+            className="kt-popup-translate-button__circle"
+            aria-hidden="true"
+          >
+            {isInCurrentBlacklist ? (
+              <RestartAltRoundedIcon />
+            ) : translationBusy ? (
+              <AutorenewRoundedIcon className="kt-popup-translate-button__spin" />
+            ) : translationEnabled ? (
+              <CheckRoundedIcon />
+            ) : (
+              <ArrowForwardRoundedIcon className="kt-popup-translate-button__arrow" />
+            )}
+          </span>
+        </button>
+      </div>
+      <div className="kt-popup-page-sections" aria-disabled={blockedControls}>
+        <div className="kt-popup-section">
+          <div className="kt-popup-section-label">
+            {i18n("popup_section_display")}
+          </div>
+          <div
+            className="kt-popup-display-mode"
+            role="radiogroup"
+            aria-label={i18n("popup_display_mode")}
+            onKeyDown={handleRadioKeyDown}
+          >
+            <span
+              className="kt-popup-segment-indicator"
+              aria-hidden="true"
+              style={{
+                transform: `translateX(${enabledValue(transOnly) ? 100 : 0}%)`,
+              }}
+            />
+            {/* NARROW_SEGMENT_CHECKMARK_EXEMPTION: popup 弹层 40px 高微型分段、
+                选项文案 ≤4 字，按 M3 分段规范特别豁免移除 Checkmark，
+                纯 secondaryContainer 呈现。 */}
+            {[false, true].map((only) => (
+              <button
+                type="button"
+                role="radio"
+                key={String(only)}
+                aria-checked={enabledValue(transOnly) === only}
+                disabled={blockedControls}
+                onClick={() => void putRuleValue("transOnly", String(only))}
+              >
+                {i18n(only ? "popup_translation_only" : "popup_bilingual")}
+              </button>
+            ))}
+            {dirtyDot("transOnly")}
+          </div>
+        </div>
+        <div className="kt-popup-section">
+          <div className="kt-popup-section-label">
+            {i18n("popup_section_engine")}
+          </div>
+          {hasEnabledServices ? (
+            <div className="kt-popup-engine-row">
+              <div
+                className="kt-popup-services"
+                role="radiogroup"
+                aria-label={i18n("translate_service")}
+                onKeyDown={handleRadioKeyDown}
+              >
+                {visibleServices.map((service) => (
+                  <button
+                    type="button"
+                    className="kt-popup-service"
+                    role="radio"
+                    aria-checked={service.key === apiSlug}
+                    key={service.key}
+                    title={service.name}
+                    disabled={blockedControls}
+                    onClick={() => void putRuleValue("apiSlug", service.key)}
+                  >
+                    <span
+                      className="kt-popup-service__dot"
+                      style={{
+                        "--kt-service-dot": getServiceDotColor(service.key),
+                      }}
+                      aria-hidden="true"
+                    />
+                    <span className="kt-popup-service__name">
+                      {service.name}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {services.length > COLLAPSED_SERVICE_LIMIT && (
+                <button
+                  type="button"
+                  className="kt-popup-more-service"
+                  aria-label={i18n("popup_more_services")}
+                  aria-haspopup="menu"
+                  aria-expanded={openMenu?.name === "service"}
+                  disabled={blockedControls}
+                  onClick={(event) => showMenu("service", event)}
+                >
+                  +{hiddenServiceCount}
+                  <ExpandMoreRoundedIcon aria-hidden="true" />
+                </button>
+              )}
+              {dirtyDot("apiSlug")}
+            </div>
+          ) : (
+            <div className="kt-popup-services-empty" role="status">
+              <LanguageRoundedIcon aria-hidden="true" />
+              <span>{i18n("popup_no_services")}</span>
+            </div>
           )}
         </div>
+        <div className="kt-popup-section">
+          <div className="kt-popup-section-label">
+            {i18n("popup_section_automation")}
+          </div>
+          <div className="kt-popup-automation-list">
+            {renderOptionRow("autoScan")}
+            {renderOptionRow("hasRichText")}
+            <button
+              type="button"
+              className="kt-popup-advanced-toggle"
+              aria-expanded={advancedOpen}
+              onClick={() => setAdvancedOpen((open) => !open)}
+            >
+              <span>{i18n("popup_advanced")}</span>
+              <ExpandMoreRoundedIcon aria-hidden="true" />
+            </button>
+            <div
+              className={`kt-popup-advanced-fold${advancedOpen ? " kt-popup-advanced-fold--open" : ""}`}
+            >
+              <div>
+                {renderOptionRow("scanAll")}
+                {renderOptionRow("isPlainText")}
+                <button
+                  type="button"
+                  className="kt-popup-style-select"
+                  aria-label={i18n("text_style_alt")}
+                  aria-haspopup="menu"
+                  aria-expanded={openMenu?.name === "style"}
+                  disabled={blockedControls}
+                  onClick={(event) => showMenu("style", event)}
+                >
+                  <span className="kt-popup-style-label">
+                    {i18n("popup_style")}
+                  </span>
+                  <span className="kt-popup-style-value">
+                    <PopupStylePreview
+                      styleSlug={textStyle}
+                      previewCode={
+                        activeStyle
+                          ? getCompactStylePreviewCode(activeStyle)
+                          : ""
+                      }
+                      label={activeStyle?.styleName || textStyle}
+                    />
+                  </span>
+                  <ExpandMoreRoundedIcon aria-hidden="true" />
+                  {dirtyDot("textStyle")}
+                </button>
+                {(canEditRule || isDisabledPage) && (
+                  <button
+                    type="button"
+                    className="kt-popup-editor-button"
+                    title={i18n(
+                      editorOpening
+                        ? "popup_editor_opening"
+                        : editorError
+                          ? "popup_editor_failed"
+                          : "popup_edit_rule"
+                    )}
+                    aria-busy={editorOpening}
+                    data-error={editorError}
+                    disabled={blockedControls || editorOpening}
+                    onClick={() => void handleOpenRuleEditor()}
+                  >
+                    <span>
+                      {i18n(
+                        editorOpening
+                          ? "popup_editor_opening"
+                          : editorError
+                            ? "popup_editor_failed"
+                            : "popup_edit_rule"
+                      )}
+                    </span>
+                    {editorOpening ? (
+                      <OpenInNewRoundedIcon aria-hidden="true" />
+                    ) : (
+                      <HighlightAltRoundedIcon aria-hidden="true" />
+                    )}
+                  </button>
+                )}
+                {!blockedControls && (
+                  <div className="kt-popup-touch-row">
+                    <TouchTranslateControl
+                      processActions={dispatchTouchAction}
+                      inlineFeedback
+                      compact
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
+      <span className="kt-popup-section-label">
+        {i18n("popup_section_on_page_tools")}
+      </span>
       <GlobalFeatures
         setting={setting}
         capabilities={capabilities}

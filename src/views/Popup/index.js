@@ -9,8 +9,6 @@ import {
 } from "react";
 import { AutorenewRoundedIcon } from "../../components/icons";
 import Button from "@mui/material/Button";
-import Tab from "@mui/material/Tab";
-import Tabs from "@mui/material/Tabs";
 import { sendBgMsg } from "../../libs/msg";
 import { useI18n } from "../../hooks/I18n";
 import Header from "./Header";
@@ -533,6 +531,37 @@ export default function Popup() {
     window.close();
   }, []);
 
+  // Page/Text 分段：两枚原生按钮 + 滑动拇指（MUI Tabs 容不下滑块，
+  // 故不用 Tabs；tab 角色、id 与 hasVisitedText 逻辑保持不变）。
+  const handleSelectTab = useCallback(
+    (value) => {
+      // Capture before hiding a taller panel can clamp document scroll.
+      captureScrollPosition();
+      if (value === "text") setHasVisitedText(true);
+      setActiveTab(value);
+    },
+    [captureScrollPosition]
+  );
+  const handleTabKeyDown = useCallback(
+    (event) => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key))
+        return;
+      event.preventDefault();
+      const order = ["page", "text"];
+      const index = order.indexOf(activeTabRef.current);
+      const next =
+        event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? order.length - 1
+            : (index + (event.key === "ArrowLeft" ? -1 : 1) + order.length) %
+              order.length;
+      const buttons = event.currentTarget.querySelectorAll('[role="tab"]');
+      buttons[next]?.focus();
+      handleSelectTab(order[next]);
+    },
+    [handleSelectTab]
+  );
   const tabs = useMemo(
     () => [
       {
@@ -587,28 +616,35 @@ export default function Popup() {
           openSeparateWindow={openSeparateWindow}
           openSettings={handleOpenSetting}
         >
-          <Tabs
+          <div
             className="kt-popup-tabs"
-            value={activeTab}
-            onChange={(_event, value) => {
-              // Capture before hiding a taller panel can clamp document scroll.
-              captureScrollPosition();
-              if (value === "text") setHasVisitedText(true);
-              setActiveTab(value);
-            }}
+            role="tablist"
             aria-label={i18n("translate")}
+            onKeyDown={handleTabKeyDown}
           >
+            <span
+              className="kt-popup-tab-thumb"
+              aria-hidden="true"
+              style={{
+                transform: `translateX(${activeTab === "text" ? 100 : 0}%)`,
+              }}
+            />
             {tabs.map((tab) => (
-              <Tab
-                value={tab.value}
-                label={<span className="kt-popup-tab-label">{tab.label}</span>}
-                title={tab.label}
-                id={tab.tabId}
+              <button
+                type="button"
+                role="tab"
+                className="kt-popup-tab"
+                aria-selected={activeTab === tab.value}
                 aria-controls={tab.panelId}
+                id={tab.tabId}
+                title={tab.label}
                 key={tab.value}
-              />
+                onClick={() => handleSelectTab(tab.value)}
+              >
+                <span className="kt-popup-tab-label">{tab.label}</span>
+              </button>
             ))}
-          </Tabs>
+          </div>
         </Header>
       </div>
       <div

@@ -126,6 +126,11 @@ function styleChoices(root = document.body) {
 }
 
 function openStyleMenu(container) {
+  // 样式选择在高级折叠内：先展开折叠再打开样式菜单。
+  const fold = container.querySelector(".kt-popup-advanced-fold");
+  if (fold && !fold.classList.contains("kt-popup-advanced-fold--open")) {
+    act(() => container.querySelector(".kt-popup-advanced-toggle").click());
+  }
   act(() => container.querySelector(".kt-popup-style-select").click());
 }
 
@@ -744,7 +749,7 @@ describe("PopupCont capability parity", () => {
     expect(onPageUnavailable).not.toHaveBeenCalled();
   });
 
-  test("real touch controls share the three-column rule action row and use the page receiver", async () => {
+  test("real touch controls live in the Advanced fold after the rule editor and use the page receiver", async () => {
     mockRealTouchControl = true;
     window.PointerEvent = MouseEvent;
     Object.defineProperty(navigator, "maxTouchPoints", {
@@ -763,18 +768,23 @@ describe("PopupCont capability parity", () => {
       await flushEffects();
       const control = view.container.querySelector("[data-kiss-touch-ui]");
       const hero = view.container.querySelector(".kt-popup-hero");
-      const row = view.container.querySelector(".kt-popup-rule-actions--touch");
-      expect(row).not.toBeNull();
-      expect(
-        Array.from(row.children).map(
-          (child) => child.className || child.getAttribute("data-kiss-touch-ui")
-        )
-      ).toEqual([
+      const fold = view.container.querySelector(".kt-popup-advanced-fold");
+      expect(fold).not.toBeNull();
+      expect(fold.classList.contains("kt-popup-advanced-fold--open")).toBe(
+        false
+      );
+      // 触控控件在高级折叠内，位于编辑网站规则按钮之后。
+      expect(control.closest(".kt-popup-advanced-fold")).toBe(fold);
+      const foldChildren = [...fold.querySelector("div").children].map(
+        (child) => child.className || child.getAttribute("data-kiss-touch-ui")
+      );
+      expect(foldChildren).toEqual([
+        "kt-popup-option-row",
+        "kt-popup-option-row",
+        "kt-popup-style-select",
         "kt-popup-editor-button",
-        "kt-popup-save-button",
-        expect.any(String),
+        "kt-popup-touch-row",
       ]);
-      expect(control.closest(".kt-popup-rule-actions--touch")).toBe(row);
       expect(control.querySelector("label")).toBeNull();
       expect(
         view.container.querySelectorAll("[data-kiss-touch-ui]")
@@ -989,28 +999,39 @@ describe("PopupCont capability parity", () => {
     }
   });
 
-  test("keeps page options and site tools available without an advanced disclosure", async () => {
+  test("keeps page options and site tools available behind the Advanced disclosure", async () => {
     const view = renderPopupCont();
     try {
       await flushEffects();
+      // 高级折叠默认收起：上两行可见，下两行与样式/规则编辑在折叠内。
       expect(view.container.querySelector(".kt-popup-disclosure")).toBeNull();
-      expect(
+      const optionRows = () => [
+        ...view.container.querySelectorAll(
+          '.kt-popup-option-row[role="switch"]'
+        ),
+      ];
+      expect(optionRows().map((row) => row.getAttribute("aria-label"))).toEqual(
         [
-          ...view.container.querySelectorAll(
-            '.kt-popup-option-row[role="switch"]'
-          ),
-        ].map((row) => row.getAttribute("aria-label"))
-      ).toEqual([
-        "autoscan_alt",
-        "scan_all_nodes",
-        "richtext_alt",
-        "plain_text_translate",
-      ]);
+          "autoscan_alt",
+          "richtext_alt",
+          "scan_all_nodes",
+          "plain_text_translate",
+        ]
+      );
+      const toggle = view.container.querySelector(".kt-popup-advanced-toggle");
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      act(() => toggle.click());
+      expect(toggle.getAttribute("aria-expanded")).toBe("true");
+      expect(
+        view.container
+          .querySelector(".kt-popup-advanced-fold")
+          .classList.contains("kt-popup-advanced-fold--open")
+      ).toBe(true);
       expect(
         view.container.querySelector(".kt-popup-editor-button")
       ).not.toBeNull();
       expect(
-        view.container.querySelector(".kt-popup-save-button")
+        view.container.querySelector(".kt-popup-save-chip")
       ).not.toBeNull();
       expect(
         view.container.querySelector(".kt-popup-cache-button")
@@ -1028,7 +1049,7 @@ describe("PopupCont capability parity", () => {
     try {
       await flushEffects();
       const siteButtons = view.container.querySelectorAll(
-        ".kt-popup-save-button, .kt-popup-disable-button"
+        ".kt-popup-save-chip, .kt-popup-disable-button"
       );
       expect(siteButtons).toHaveLength(2);
       siteButtons.forEach((button) => expect(button.disabled).toBe(true));
@@ -1363,13 +1384,23 @@ describe("PopupCont capability parity", () => {
         "popup_hover_translation",
         "input_translate",
       ].forEach((label) => {
-        expect(view.container.textContent).toContain(label);
+        expect(
+          view.container.querySelector(
+            `.kt-popup-global-feature[aria-label="${label}"]`
+          )
+        ).not.toBeNull();
       });
+      // 瓷砖只显示短标签，完整文案在 aria-label/title 里。
+      ["popup_tile_selection", "popup_tile_hover", "popup_tile_input"].forEach(
+        (label) => {
+          expect(view.container.textContent).toContain(label);
+        }
+      );
       expect(processActions).not.toHaveBeenCalled();
       expect(mockUpdateSetting).not.toHaveBeenCalled();
       const group = view.container.querySelector(".kt-popup-global-features");
       expect(group.previousElementSibling.className).toBe(
-        "kt-popup-settings-grid"
+        "kt-popup-section-label"
       );
       expect(group.nextElementSibling.className).toBe(
         "kt-popup-bottom-actions"
@@ -1419,11 +1450,11 @@ describe("PopupCont capability parity", () => {
         });
         expect(
           view.container
-            .querySelector(".kt-popup-save-button")
+            .querySelector(".kt-popup-save-chip")
             .getAttribute("data-dirty-count")
         ).toBe("0");
         await act(async () =>
-          view.container.querySelector(".kt-popup-save-button").click()
+          view.container.querySelector(".kt-popup-save-chip").click()
         );
         expect(saveRule.mock.calls[0][0].pattern).toBe(
           isContent ? window.location.hostname : "example.com"
@@ -1475,12 +1506,12 @@ describe("PopupCont capability parity", () => {
       expect(processActions).not.toHaveBeenCalled();
       expect(
         view.container
-          .querySelector(".kt-popup-settings-grid")
+          .querySelector(".kt-popup-page-sections")
           .getAttribute("aria-disabled")
       ).toBe("true");
       expect(
         view.container
-          .querySelector(".kt-popup-save-button")
+          .querySelector(".kt-popup-save-chip")
           .getAttribute("data-dirty-count")
       ).toBe("0");
     } finally {
@@ -1765,7 +1796,9 @@ describe("PopupCont capability parity", () => {
       expect(moreServices.getAttribute("aria-expanded")).toBe("false");
       act(() => moreServices.click());
       expect(moreServices.getAttribute("aria-expanded")).toBe("true");
-      const choices = [...document.body.querySelectorAll('[role="menuitem"]')];
+      const choices = [
+        ...document.body.querySelectorAll('[role="menuitemradio"]'),
+      ];
       const overflowService = choices.find((choice) =>
         choice.textContent.includes("openai")
       );
@@ -1829,7 +1862,7 @@ describe("PopupCont capability parity", () => {
       expect(more.textContent).toContain("+1");
       act(() => more.click());
       expect(
-        [...document.body.querySelectorAll('[role="menuitem"]')].map(
+        [...document.body.querySelectorAll('[role="menuitemradio"]')].map(
           (item) => item.textContent
         )
       ).toEqual(["one", "two", "three", "four"]);
@@ -2013,7 +2046,7 @@ describe("PopupCont capability parity", () => {
       const view = renderPopupCont({ isContent: extensionContent });
       try {
         await flushEffects();
-        const action = view.container.querySelector(".kt-popup-save-button");
+        const action = view.container.querySelector(".kt-popup-save-chip");
         act(() => action.click());
         expect(action.getAttribute("data-save-status")).toBe("saving");
         const domain = extensionContent
@@ -2046,7 +2079,7 @@ describe("PopupCont capability parity", () => {
       const view = renderPopupCont({ isContent: extensionContent });
       try {
         await flushEffects();
-        const action = view.container.querySelector(".kt-popup-save-button");
+        const action = view.container.querySelector(".kt-popup-save-chip");
         await act(async () => action.click());
         expect(action.getAttribute("data-save-status")).toBe("error");
         expect(action.disabled).toBe(false);
@@ -2065,7 +2098,7 @@ describe("PopupCont capability parity", () => {
     const view = renderPopupCont();
     try {
       await flushEffects();
-      const action = view.container.querySelector(".kt-popup-save-button");
+      const action = view.container.querySelector(".kt-popup-save-chip");
       expect(action.getAttribute("data-dirty-count")).toBe("0");
       expect(action.textContent).toContain("popup_saved");
       expect(saveRule).not.toHaveBeenCalled();
@@ -2084,7 +2117,7 @@ describe("PopupCont capability parity", () => {
     const view = renderPopupCont();
     try {
       await flushEffects();
-      const save = view.container.querySelector(".kt-popup-save-button");
+      const save = view.container.querySelector(".kt-popup-save-chip");
       await act(async () => save.click());
       expect(save.getAttribute("data-save-status")).toBe("saved");
       await act(async () => completeInitialRead([{ pattern: "*" }]));
@@ -2283,7 +2316,7 @@ describe("PopupCont capability parity", () => {
     const view = renderPopupCont({ rule });
     try {
       await flushEffects();
-      const save = view.container.querySelector(".kt-popup-save-button");
+      const save = view.container.querySelector(".kt-popup-save-chip");
       view.rerender({
         rule: { ...rule, transOpen: "true" },
         setting: { blacklist: "other.example" },
@@ -2319,7 +2352,7 @@ describe("PopupCont capability parity", () => {
     const view = renderPopupCont({ processActions }, { statefulRule: true });
     try {
       await flushEffects();
-      const save = view.container.querySelector(".kt-popup-save-button");
+      const save = view.container.querySelector(".kt-popup-save-chip");
       await act(async () =>
         view.container
           .querySelector('.kt-popup-option-row[aria-label="autoscan_alt"]')
@@ -2328,6 +2361,10 @@ describe("PopupCont capability parity", () => {
       expect(save.getAttribute("data-dirty-count")).toBe("1");
       act(() => save.click());
       expect(saveRule.mock.calls[0][0].autoScan).toBe("false");
+      // scan_all_nodes 在高级折叠内：先展开再切换。
+      act(() =>
+        view.container.querySelector(".kt-popup-advanced-toggle").click()
+      );
       await act(async () =>
         view.container
           .querySelector('.kt-popup-option-row[aria-label="scan_all_nodes"]')
@@ -2532,7 +2569,7 @@ describe("PopupCont capability parity", () => {
         ).toContain("*.example.com");
         const button =
           action === "save"
-            ? view.container.querySelector(".kt-popup-save-button")
+            ? view.container.querySelector(".kt-popup-save-chip")
             : [...view.container.querySelectorAll("button")].find((candidate) =>
                 candidate.textContent.includes("popup_disable_site")
               );
@@ -2566,7 +2603,7 @@ describe("PopupCont capability parity", () => {
       view.container.querySelector(".kt-popup-translate-button").disabled
     ).toBe(false);
     expect(
-      view.container.querySelector(".kt-popup-settings-grid")
+      view.container.querySelector(".kt-popup-page-sections")
     ).not.toBeNull();
     expect(view.container.textContent).not.toContain("rule_editor_open");
     view.cleanup();

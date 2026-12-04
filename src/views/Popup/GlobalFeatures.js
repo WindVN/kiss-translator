@@ -11,8 +11,13 @@ const FEATURE_LABELS = {
   hover: "popup_hover_translation",
   input: "input_translate",
 };
-// 微型面板纯底色紧凑呈现（插件微型化裁剪）：段行两态由 aria-pressed 与容器底色
-// 承载，Checkmark 裁剪、功能图标恒为身份标识，不随开/关交换字形。
+// 页内工具瓷砖只放短标签（完整文案仍在 title/aria-label 里）；
+// 开关态由 aria-pressed 与瓷砖底色承载，图标恒为身份标识。
+const FEATURE_SHORT_LABELS = {
+  selection: "popup_tile_selection",
+  hover: "popup_tile_hover",
+  input: "popup_tile_input",
+};
 const FEATURE_ICONS = {
   selection: SelectAllRoundedIcon,
   hover: MouseRoundedIcon,
@@ -71,7 +76,7 @@ export default function GlobalFeatures(props) {
               {i18n(
                 feature.failed
                   ? "popup_global_toggle_failed"
-                  : FEATURE_LABELS[feature.name]
+                  : FEATURE_SHORT_LABELS[feature.name]
               )}
             </span>
           </button>

@@ -2935,6 +2935,45 @@ describe("Translator rule styles", () => {
       ).toHaveLength(30);
     });
 
+    test("toggle switches translation-only to bilingual", async () => {
+      const translator = createTranslator({ transOnly: "true" });
+      await flushAsync();
+      await runFrame();
+      await runFrame();
+      expect(
+        document.querySelectorAll(".kiss-translator-wrapper")
+      ).toHaveLength(30);
+      translator.toggle();
+      await flushAsync();
+      await runFrame();
+      expect(translator.rule.transOnly).toBe("false");
+      // 译文仍在，原文恢复可见（空的 backup template 会留在 DOM 里）。
+      expect(
+        document.querySelectorAll(".kiss-translator-wrapper")
+      ).toHaveLength(30);
+      expect(document.getElementById("root").textContent).toContain(
+        "Original paragraph 29"
+      );
+    });
+
+    test("toggle reverts to the original when bilingual is active", async () => {
+      const translator = createTranslator({});
+      await flushAsync();
+      await runFrame();
+      await runFrame();
+      expect(
+        document.querySelectorAll(".kiss-translator-wrapper")
+      ).toHaveLength(30);
+      translator.toggle();
+      expect(
+        document.querySelectorAll(".kiss-translator-wrapper")
+      ).toHaveLength(0);
+      expect(translator.rule.transOnly).toBe("false");
+      expect(document.getElementById("root").textContent).toContain(
+        "Original paragraph 29"
+      );
+    });
+
     test.each(["disable", "stop", "rescan"])(
       "discards queued rendering on %s",
       async (action) => {

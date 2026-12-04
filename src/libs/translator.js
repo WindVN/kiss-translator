@@ -5948,9 +5948,18 @@ overflow-wrap: anywhere !important;`;
     this.setTouchMode(touchMode);
   }
 
-  // 切换是否翻译
+  // 切换是否翻译：未翻译时开启双语；仅译文模式中切换回双语；
+  // 双语模式中再按一次还原原文。
   toggle() {
-    this.#enabled || this.#terminologyLoading ? this.disable() : this.enable();
+    if (!this.#enabled && !this.#terminologyLoading) {
+      this.enable();
+      return;
+    }
+    if (this.#enabled && this.#rule.transOnly === "true") {
+      this.updateRule({ transOnly: "false", transOverlay: "false" });
+      return;
+    }
+    this.disable();
   }
 
   // 切换仅显示译文（译文直接盖住原文位置）：未翻译时以仅译文模式开启；
