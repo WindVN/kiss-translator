@@ -100,6 +100,33 @@ const PARAGRAPH_METADATA_SELECTOR = "script, style, template";
 const SELLER_CREDIT_BADGE_SOURCES = ["卖家信用极好"];
 const SELLER_CREDIT_BADGE_TRANSLATION = "The seller has excellent credit";
 
+// 闲鱼“描述不符包邮退”徽章是图片文字，文本翻译无法处理：
+// 把这张固定徽章图换成 🆓🔄 Free Return 文字，保持行内布局。
+// 只认这一张固定徽章图，不做通用图片替换。
+const GOOFISH_FREE_RETURN_BADGE_SRC =
+  "https://gw.alicdn.com/imgextra/i1/O1CN01IdADAH1ZMwenlz92N_!!6000000003181-2-tps-228-42.png";
+const GOOFISH_FREE_RETURN_BADGE_TEXT = "🆓🔄 Free Return";
+
+// HTML 空元素：本身不能承载文本内容，隐藏原文时应留在原位，
+// 否则仅译文模式会把标题前的徽章图等布局元素一并藏掉。
+// 注意不能按 textContent 是否为空来判断：公式等容器元素
+// （如空的 .MathJax）在文本被清空后仍须随原文一起隐藏。
+const VOID_ELEMENT_TAGS = new Set([
+  "AREA",
+  "BASE",
+  "BR",
+  "COL",
+  "EMBED",
+  "HR",
+  "IMG",
+  "INPUT",
+  "LINK",
+  "META",
+  "SOURCE",
+  "TRACK",
+  "WBR",
+]);
+
 const MOUSE_HOLD_MOVING_FLOOR = 3;
 
 /**
@@ -344,6 +371,7 @@ export class Translator {
   #observedNodes = new WeakSet(); // 存储所有被识别出的、可翻译的 DOM 节点单元
   #translationNodes = new WeakMap(); // 存储所有插入到页面的译文节点
   #viewNodes = new Set(); // 当前在可视范围内的单元
+  #hiddenSkippedNodes = new Set(); // 扫描时因隐藏被跳过的容器（属性变化显示出来时重扫）
   #processedNodes = new WeakMap(); // 已处理（已执行翻译DOM操作）的单元
   #rootNodes = new Set(); // 已监控的根节点
   #skipMoNodes = new WeakSet(); // 忽略变化的节点
@@ -1488,7 +1516,10 @@ export class Translator {
       for (const mutation of mutations) {
         if (this.#isIgnoredMutation(mutation)) continue;
 
-        if (mutation.type === "characterData") {
+        if (mutation.type === "attributes") {
+          // class/style/hidden 变化可能把之前隐藏的内容显示出来。
+          this.#handleVisibilityAttribute(mutation);
+        } else if (mutation.type === "characterData") {
           if (
             mutation.oldValue !== mutation.target.nodeValue &&
             !this.#combinedSkipsRegex.test(mutation.target.nodeValue)
@@ -2921,6 +2952,61 @@ export class Translator {
     }
   }
 
+  // 判断一段行内 style 文本是否把元素藏起来（display:none / visibility:hidden）。
+  #isStyleHiddenText(styleText) {
+    if (!styleText) return false;
+    return (
+      /(?:^|;)\s*display\s*:\s*none\b/i.test(styleText) ||
+      /(?:^|;)\s*visibility\s*:\s*hidden\b/i.test(styleText)
+    );
+  }
+
+  // 处理 class/style/hidden 属性变化：把“先隐藏插入、后显示出来”的
+  // 内容找回来翻译，不用用户再按一次翻译。只在变化确实可能
+  // 影响可见性时才重扫，避免悬停/动画等 class 变化反复触发翻译请求。
+  // 重扫用 preserveTranslations=true：只补翻新显示出来的内容，
+  // 不删、不重翻同容器里已经译好的兄弟节点。
+  #handleVisibilityAttribute(mutation) {
+    if (!this.#enabled || this.#editorPaused) return;
+    const target = mutation.target;
+    if (!Translator.isElement(target)) return;
+    if (mutation.attributeName === "style") {
+      // style 变化：用旧值判断是否从隐藏变可见。
+      if (
+        this.#isStyleHiddenText(mutation.oldValue) &&
+        !this.#isStyleHiddenText(target.getAttribute("style"))
+      ) {
+        this.#queueForRescan(target, true);
+      }
+      return;
+    }
+    if (mutation.attributeName === "hidden") {
+      // hidden 属性被拿掉 = 显示出来。
+      if (!target.hasAttribute("hidden")) {
+        this.#queueForRescan(target, true);
+      }
+      return;
+    }
+    if (mutation.attributeName !== "class") return;
+    // class 变化无法从旧值推断可见性：只处理包含“曾因隐藏
+    // 被跳过”的节点的子树，且其中已有节点现在可见。
+    if (!this.#hiddenSkippedNodes.size) return;
+    let revealed = null;
+    for (const node of this.#hiddenSkippedNodes) {
+      if (!node.isConnected) {
+        this.#hiddenSkippedNodes.delete(node);
+        continue;
+      }
+      if (node === target || target.contains(node)) {
+        revealed = node;
+        break;
+      }
+    }
+    if (!revealed || isInInlineHidden(revealed)) return;
+    this.#hiddenSkippedNodes.delete(revealed);
+    this.#queueForRescan(target, true);
+  }
+
   // 监控根节点
   #startObserveRoot(root) {
     if (this.#rootNodes.has(root)) return;
@@ -2930,6 +3016,13 @@ export class Translator {
       subtree: true,
       characterData: true,
       characterDataOldValue: true,
+      // 还要监听 class/style/hidden 属性变化：先隐藏插入、
+      // 后靠属性变化显示出来的内容（如 mega-menu 面板、折叠区），
+      // 没有属性监听就永远不会触发重扫。
+      // attributeOldValue 用于判断 style 是否从隐藏变可见。
+      attributes: true,
+      attributeFilter: ["class", "style", "hidden"],
+      attributeOldValue: true,
     });
     this.#scanNode(root);
   }
@@ -2937,7 +3030,13 @@ export class Translator {
   // 开始/重新监控节点
   #startObserveNode(node) {
     // todo: DocumentFragment 无法被 this.#io.observe
-    if (!Translator.isElement(node) || isInInlineHidden(node)) return;
+    if (!Translator.isElement(node) || isInInlineHidden(node)) {
+      // 隐藏的节点进不了观察列表：先记下来，等属性变化
+      // 把它显示出来时再重扫（见 #handleVisibilityAttribute）。
+      if (Translator.isElement(node)) this.#hiddenSkippedNodes.add(node);
+      return;
+    }
+    this.#hiddenSkippedNodes.delete(node);
     this.#touchController?.observe(node);
     if (this.#tryAdoptExistingTranslationHost(node)) {
       if (hasFavoriteHighlights(this.#rule.highlightWords)) {
@@ -3005,6 +3104,8 @@ export class Translator {
       isPreservedInline: (node) => this.#isKeptInline(node, rule, readLayout),
       hasText: Translator.hasTextNode,
       wrapperClass: Translator.KISS_CLASS.warpper,
+      // 记住因隐藏被跳过的容器：属性变化把它显示出来时重扫。
+      onHidden: (node) => this.#hiddenSkippedNodes.add(node),
     };
   }
 
@@ -3013,6 +3114,49 @@ export class Translator {
     visitTranslationTargets(rootNode, this.#targetOptions(), (node) =>
       this.#startObserveNode(node)
     );
+    this.#replaceGoofishFreeReturnBadges(rootNode);
+  }
+
+  // 闲鱼“描述不符包邮退”徽章以图片形式嵌在商品卡片里，文本翻译覆盖不到：
+  // 把这张固定徽章图换成等效文字，保持行内布局。只在闲鱼规则
+  // （keepLineClamp）生效的页面上处理，且只认上面那一张固定图。
+  // 替换是幂等的：换过的图已不在文档里，下一次扫描找不到它；
+  // 但替换本身会触发一次子节点变更，所以用 withIgnoredMutations
+  // 屏蔽掉，避免观察器把它当成新内容再扫一遍。
+  // 注意：还原/关闭翻译时不恢复原图，刷新页面后才会重新替换。
+  #replaceGoofishFreeReturnBadges(rootNode) {
+    if (this.#rule.keepLineClamp !== "true") return;
+    if (typeof rootNode?.querySelectorAll !== "function") return;
+    const badges = rootNode.querySelectorAll(
+      `img[src="${GOOFISH_FREE_RETURN_BADGE_SRC}"]`
+    );
+    if (!badges.length) return;
+    const parents = [...badges]
+      .map((img) => img.parentNode)
+      .filter((parent) => parent instanceof Node);
+    this.#withIgnoredMutations(parents, () => {
+      badges.forEach((img) => {
+        if (!img.isConnected) return;
+        const text = document.createElement("span");
+        text.className = "notranslate";
+        text.dataset.kissGoofishBadge = "free-return";
+        text.textContent = GOOFISH_FREE_RETURN_BADGE_TEXT;
+        // 按原图的尺寸与配色还原成行内小标签：约 91x17px 的橙色描边标签。
+        text.style.display = "inline-block";
+        text.style.fontSize = "12px";
+        text.style.lineHeight = "16px";
+        text.style.color = "#ff5000";
+        text.style.border = "1px solid #ff5000";
+        text.style.borderRadius = "2px";
+        text.style.padding = "0 4px";
+        text.style.whiteSpace = "nowrap";
+        text.style.verticalAlign = "middle";
+        if (img.style.marginRight) {
+          text.style.marginRight = img.style.marginRight;
+        }
+        img.replaceWith(text);
+      });
+    });
   }
 
   // Read-only structural candidates, before language and request filtering.
@@ -5097,6 +5241,7 @@ overflow-wrap: anywhere !important;`;
   // 清理所有插入的译文dom
   #cleanupAllNodes() {
     this.#cancelTranslationUpdates();
+    this.#hiddenSkippedNodes.clear();
     this.#rootNodes.forEach((root) => this.#cleanupAllTranslations(root));
   }
 
@@ -5247,7 +5392,18 @@ overflow-wrap: anywhere !important;`;
   }
 
   #getOriginalUnits({ nodes = [], originalWrapper } = {}) {
-    return originalWrapper ? [originalWrapper] : nodes;
+    if (originalWrapper) return [originalWrapper];
+    // 只移走能承载原文的单元：文本节点与非空元素。
+    // 空元素（img、br 等）是布局的一部分，留在原位，
+    // 否则仅译文模式会把标题前的徽章图一并藏掉。
+    // 这里按标签判断，不按 textContent 是否为空：
+    // 公式等容器元素（如 .MathJax）在文本被清空后仍须随原文一起隐藏。
+    return nodes.filter(
+      (node) =>
+        node.nodeType === Node.TEXT_NODE ||
+        (node.nodeType === Node.ELEMENT_NODE &&
+          !VOID_ELEMENT_TAGS.has(node.tagName))
+    );
   }
 
   #setOriginalStyle(originalWrapper, oldStyle, newStyle) {

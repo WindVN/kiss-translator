@@ -1813,9 +1813,9 @@ describe("Translator rule styles", () => {
       expect(apiTranslate.mock.calls[0][0].text).toBe("Visible task");
     });
 
-    test("display changes preserve existing wrappers and rescan discovers revealed content", async () => {
+    test("display changes preserve existing wrappers and translate revealed content without another toggle", async () => {
       document.body.innerHTML = `<main id="root"><section id="panel"><p>Visible source</p></section><p id="later" style="display:none">Revealed source</p></main>`;
-      const translator = createTranslator();
+      createTranslator();
       await flushAsync();
       const wrapper = document.querySelector("kiss-translator");
       const count = apiTranslate.mock.calls.length;
@@ -1824,14 +1824,50 @@ describe("Translator rule styles", () => {
       await flushMutations();
       document.getElementById("panel").style.display = "block";
       await flushMutations();
+      // 已译好的包装器还在，显示出来的内容自动补翻，不用再按一次翻译。
       expect(document.querySelector("kiss-translator")).toBe(wrapper);
-      expect(apiTranslate).toHaveBeenCalledTimes(count);
-      translator.rescan();
-      await flushAsync();
       expect(
         apiTranslate.mock.calls.some(
           ([args]) => args.text === "Revealed source"
         )
+      ).toBe(true);
+      expect(apiTranslate).toHaveBeenCalledTimes(count + 1);
+    });
+
+    test("translates appended comment nodes while translation is on", async () => {
+      document.body.innerHTML =
+        '<main id="root"><div id="comments"><p>第一条评论</p></div></main>';
+      createTranslator();
+      await flushAsync();
+      apiTranslate.mockClear();
+      document
+        .getElementById("comments")
+        .insertAdjacentHTML("beforeend", "<p>第二条评论</p>");
+      await flushMutations();
+      expect(
+        apiTranslate.mock.calls.some(([args]) =>
+          args.text.includes("第二条评论")
+        )
+      ).toBe(true);
+    });
+
+    test("translates a mega-menu panel revealed by a class change without another toggle", async () => {
+      document.body.innerHTML =
+        '<main id="root"><style>.mega-hidden{display:none}</style><div id="menu" class="mega-hidden"><p>女装</p><p>女鞋</p></div><p>可见内容</p></main>';
+      createTranslator();
+      await flushAsync();
+      // 面板藏着时里面的内容不翻译。
+      expect(
+        apiTranslate.mock.calls.some(([args]) => args.text.includes("女装"))
+      ).toBe(false);
+      // 去掉隐藏 class 打开面板：内容自动补翻。
+      document.getElementById("menu").classList.remove("mega-hidden");
+      await flushMutations();
+      expect(
+        apiTranslate.mock.calls.some(([args]) => args.text.includes("女装"))
+      ).toBe(true);
+      expect(
+        apiTranslate.mock.calls.some(([args]) => args.text.includes("女鞋"))
       ).toBe(true);
     });
 
@@ -11973,6 +12009,78 @@ describe("Translator rule styles", () => {
       expect(badge.getAttribute("src")).toContain("O1CN017BILHl1VNARooBnhe");
     });
 
+    test("truncates the product title with an ellipsis in Translate Only mode", async () => {
+      document.body.innerHTML =
+        '<main id="root"><span class="main-title--sMrtWSJa" style="-webkit-line-clamp: unset; max-height: none; height: auto;"><img class="" src="https://gw.alicdn.com/imgextra/i1/O1CN017BILHl1VNARooBnhe_!!6000000002640-2-tps-84-60.png" style="object-fit: contain; width: 33.6px; height: 24px; margin-right: 4.8px; align-self: center; position: relative; top: -1px; vertical-align: middle;">江湾ae61max 11月新品  双灯位磁轴代组铝壳满改</span></main>';
+      const host = document.querySelector(".main-title--sMrtWSJa");
+      const styleBefore = host.style.cssText;
+      apiTranslate.mockImplementation(async () => ({
+        trText:
+          "Nokia 7380 lipstick phone, Admire series, original genuine product. The battery is a later accessory and doesn't have a charger, so I don't know if it's good or bad. It's sold separately with no accessories. The appearance shows signs of use",
+        isSame: false,
+      }));
+      createTranslator({ ...GOOFISH_RULE, transOnly: "true" });
+      await flushAsync();
+
+      const wrapper = document.querySelector(
+        `.${Translator.KISS_CLASS.warpper}`
+      );
+      expect(wrapper).not.toBeNull();
+      // 仅译文模式也要单行省略，而不是把长译文截断在卡片边缘。
+      expect(wrapper.style.display).toBe("block");
+      expect(wrapper.style.whiteSpace).toBe("nowrap");
+      expect(wrapper.style.overflow).toBe("hidden");
+      expect(wrapper.style.textOverflow).toBe("ellipsis");
+      expect(host.style.cssText).toBe(styleBefore);
+      // 徽章图片仍在原位，未被译文容器动过。
+      const badge = host.querySelector("img");
+      expect(badge).not.toBeNull();
+      expect(badge.getAttribute("src")).toContain("O1CN017BILHl1VNARooBnhe");
+    });
+
+    test("replaces the free-return badge image with 🆓🔄 Free Return text", async () => {
+      document.body.innerHTML =
+        '<main id="root"><div class="price-row"><img class="" src="https://gw.alicdn.com/imgextra/i1/O1CN01IdADAH1ZMwenlz92N_!!6000000003181-2-tps-228-42.png" style="object-fit: contain; width: 91.2px; height: 16.8px; margin-right: 4.8px;"></div><p>商品描述</p></main>';
+      createTranslator(GOOFISH_RULE);
+      await flushAsync();
+
+      expect(
+        document.querySelector(
+          'img[src="https://gw.alicdn.com/imgextra/i1/O1CN01IdADAH1ZMwenlz92N_!!6000000003181-2-tps-228-42.png"]'
+        )
+      ).toBeNull();
+      const badge = document.querySelector(
+        '[data-kiss-goofish-badge="free-return"]'
+      );
+      expect(badge).not.toBeNull();
+      expect(badge.textContent).toBe("🆓🔄 Free Return");
+      expect(badge.classList.contains("notranslate")).toBe(true);
+      // 保持行内小标签布局，不撑开卡片。
+      expect(badge.style.display).toBe("inline-block");
+      expect(badge.style.whiteSpace).toBe("nowrap");
+      expect(badge.style.marginRight).toBe("4.8px");
+    });
+
+    test("leaves the free-return badge image alone without keepLineClamp", async () => {
+      document.body.innerHTML =
+        '<main id="root"><div class="price-row"><img class="" src="https://gw.alicdn.com/imgextra/i1/O1CN01IdADAH1ZMwenlz92N_!!6000000003181-2-tps-228-42.png" style="object-fit: contain; width: 91.2px; height: 16.8px; margin-right: 4.8px;"></div><p>商品描述</p></main>';
+      createTranslator({
+        fromLang: "zh-CN",
+        toLang: "en",
+        keepLineClamp: "false",
+      });
+      await flushAsync();
+
+      expect(
+        document.querySelector(
+          'img[src="https://gw.alicdn.com/imgextra/i1/O1CN01IdADAH1ZMwenlz92N_!!6000000003181-2-tps-228-42.png"]'
+        )
+      ).not.toBeNull();
+      expect(
+        document.querySelector('[data-kiss-goofish-badge="free-return"]')
+      ).toBeNull();
+    });
+
     test("renders the seller-credit badge as ✅ (matched on source text)", async () => {
       document.body.innerHTML =
         '<main id="root"><span class="seller-credit">卖家信用极好</span></main>';
@@ -12025,9 +12133,8 @@ describe("Translator rule styles", () => {
     });
   });
 
-  describe("qc86.shop site rule", () => {
-    test("translates the nav link and the footer paragraph", async () => {
-      const { mergeSelectors } = require("./rules");
+  describe("global nav/footer detection", () => {
+    test("translates the nav link and the footer paragraph by default", async () => {
       const {
         DEFAULT_SELECTOR,
         DEFAULT_IGNORE_SELECTOR,
@@ -12035,16 +12142,14 @@ describe("Translator rule styles", () => {
       document.body.innerHTML =
         '<main id="root"><nav><a data-v-3a171217="" href="/receive-code" class="nav-item">接收数据</a></nav><footer><p data-v-aff1138a="" class="footer-text">白鲸是一个专注于保护海外华人用户隐私的数据共享平台，为用户提供安全、便捷的数据共享服务。</p></footer></main>';
       // autoScan 关掉：这两个节点必须靠选择器/忽略选择器本身被选中，
-      // 才能证明本站规则的补丁（追加 a、取消 footer/nav 屏蔽）真正生效。
+      // 才能证明全局默认值（选择器含 a、不再屏蔽 footer/nav）真正生效。
+      // 不再需要 qc86.shop 本站规则。
       createTranslator({
         fromLang: "zh-CN",
         toLang: "en",
         autoScan: "false",
-        selector: mergeSelectors(DEFAULT_SELECTOR, "+a"),
-        ignoreSelector: mergeSelectors(
-          DEFAULT_IGNORE_SELECTOR,
-          "-footer, -nav"
-        ),
+        selector: DEFAULT_SELECTOR,
+        ignoreSelector: DEFAULT_IGNORE_SELECTOR,
       });
       await flushAsync();
 
@@ -12056,27 +12161,6 @@ describe("Translator rule styles", () => {
         "Translated",
         "Translated",
       ]);
-    });
-
-    test("without the site rule neither node is translated", async () => {
-      const {
-        DEFAULT_SELECTOR,
-        DEFAULT_IGNORE_SELECTOR,
-      } = require("../config/rules");
-      document.body.innerHTML =
-        '<main id="root"><nav><a data-v-3a171217="" href="/receive-code" class="nav-item">接收数据</a></nav><footer><p data-v-aff1138a="" class="footer-text">白鲸是一个专注于保护海外华人用户隐私的数据共享平台，为用户提供安全、便捷的数据共享服务。</p></footer></main>';
-      createTranslator({
-        fromLang: "zh-CN",
-        toLang: "en",
-        autoScan: "false",
-        selector: DEFAULT_SELECTOR,
-        ignoreSelector: DEFAULT_IGNORE_SELECTOR,
-      });
-      await flushAsync();
-
-      expect(
-        document.querySelectorAll(`.${Translator.KISS_CLASS.inner}`)
-      ).toHaveLength(0);
     });
   });
 });

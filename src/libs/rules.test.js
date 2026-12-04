@@ -124,16 +124,18 @@ describe("official rule URL boundaries", () => {
   });
 
   test.each(["https://qc86.shop/", "https://www.qc86.shop/receive-code"])(
-    "qc86.shop translates nav links and footer text: %s",
+    "every site translates nav links and footer text by default: %s",
     (href) => {
+      // 不再需要本站规则：默认选择器已包含 a，默认忽略选择器
+      // 也不再屏蔽 footer/nav。连订阅规则都不传，验证全局默认值本身就够。
       const context = deriveRuleContext(href, {
         personalRules: [GLOBLA_RULE],
-        subRules: BUILTIN_RULES,
+        subRules: [],
       });
-      // 导航链接是 <a> 元素：默认选择器没有 a，本站规则追加 a。
+      // 导航链接是 <a> 元素：默认选择器包含 a。
       expect(context.effective.selector).toContain("a");
-      // 页脚在 <footer> 里、导航在 <nav> 里：默认忽略选择器屏蔽了
-      // footer/nav，本站规则取消这两项屏蔽。
+      // 页脚在 <footer> 里、导航在 <nav> 里：默认忽略选择器
+      // 不再屏蔽这两项。
       expect(context.effective.ignoreSelector).not.toContain("footer");
       expect(context.effective.ignoreSelector).not.toContain("nav");
     }

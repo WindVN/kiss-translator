@@ -165,6 +165,10 @@ export function visitTranslationTargets(root, options, visit) {
     wrapperClass,
     isPreservedInline,
     getLayout = getNodeLayout,
+    // 隐藏节点回调：扫描因隐藏跳过的子树根节点。
+    // 调用方用它记住“曾因隐藏被跳过”的容器，之后属性变化
+    // 把容器显示出来时再重扫，而不是等下一次整体翻译。
+    onHidden,
   } = options;
   const isHidden = (node) => getLayout(node) === "hidden";
   if (
@@ -173,8 +177,10 @@ export function visitTranslationTargets(root, options, visit) {
     isInInlineHidden(root) ||
     root.closest?.(ignoreSelector) ||
     getPreservedInlineAncestor(root, isPreservedInline)
-  )
+  ) {
+    if (root && isInInlineHidden(root)) onHidden?.(root);
     return;
+  }
   if (autoScan === "false") {
     if (!selector?.trim()) return;
     if (root.matches?.(selector)) visit(root);
@@ -185,6 +191,7 @@ export function visitTranslationTargets(root, options, visit) {
         !getPreservedInlineAncestor(node, isPreservedInline)
       )
         visit(node);
+      else if (isInInlineHidden(node)) onHidden?.(node);
     });
     return;
   }
@@ -196,12 +203,20 @@ export function visitTranslationTargets(root, options, visit) {
       isHidden(node) ||
       node.matches?.(ignoreSelector) ||
       isPreservedInline?.(node)
-    )
+    ) {
+      // 只报告因隐藏跳过的节点：整棵子树都不再下钻，
+      // 记下这个最高层的隐藏容器就够了。
+      if (isHidden(node)) onHidden?.(node);
       continue;
+    }
     const text = hasText(node);
-    const children = Array.from(node.children).filter(
-      (child) => !isHidden(child)
-    );
+    const children = [];
+    for (const child of node.children) {
+      // 隐藏的子节点不进栈：记下这个最高层的隐藏容器，
+      // 之后属性变化把它显示出来时再重扫。
+      if (isHidden(child)) onHidden?.(child);
+      else children.push(child);
+    }
     if (
       !text &&
       children.length === 1 &&

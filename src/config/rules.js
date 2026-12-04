@@ -55,12 +55,15 @@ export const OPT_HIGHLIGHT_WORDS_ALL = [
   OPT_HIGHLIGHT_WORDS_BOTH,
 ];
 
-// 默认的待翻译元素选择器：包含主要的标题、列表、段落及引用块
+// 默认的待翻译元素选择器：包含主要的标题、列表、段落、引用块与链接
+// 链接（a）也默认翻译：导航、页脚链接等同样是正文内容，缺了它整站导航都会漏译。
 export const DEFAULT_SELECTOR =
-  "h1, h2, h3, h4, h5, h6, li, p, dd, blockquote, figcaption, label, legend";
+  "h1, h2, h3, h4, h5, h6, li, p, dd, blockquote, figcaption, label, legend, a";
 // 可由站点规则增删的默认忽略项；插件自身界面与非正文内容另行固定排除。
+// footer/nav 不再默认忽略：导航与页脚文案同样需要翻译，
+// 布局风险由各站点的行数限制与译文省略来兜底，而不是直接跳过整块内容。
 export const DEFAULT_IGNORE_SELECTOR =
-  "button, footer, pre, mark, nav, svg, img[src*='.svg'], address, select, option, .notranslate, [translate='no'], .MathJax_Display";
+  "button, pre, mark, svg, img[src*='.svg'], address, select, option, .notranslate, [translate='no'], .MathJax_Display";
 // 默认保留原样、不破坏内部结构的特殊行内元素选择器（如行内代码、公式等）
 export const DEFAULT_KEEP_SELECTOR = `code, cite, math, .math, a:has(code), .MathJax`;
 // 默认网页图片识别选择器与排除选择器
@@ -255,13 +258,8 @@ const RULES_MAP = {
       // 因此保留站点的行数限制，译文容器同样单行省略显示。
       keepLineClamp: "true",
     },
-  "://qc86.shop/, ://www.qc86.shop/": {
-    // 白鲸 (qc86.shop)：导航链接是 <a> 元素，不在默认选择器里；
-    // 页脚文案在 <footer> 里，而默认忽略选择器屏蔽了 footer/nav。
-    // 这里只给本站打补丁：追加 a 元素，并取消 footer/nav 的屏蔽。
-    selector: "+a",
-    ignoreSelector: "-footer, -nav",
-  },
+  // qc86.shop 不再需要本站规则：默认选择器已包含 a，
+  // 默认忽略选择器也不再屏蔽 footer/nav，全站通用。
 };
 
 // 格式化 RULES_MAP 为内置规则数组，供扩展初始化或同步逻辑使用

@@ -1,4 +1,5 @@
 import { GLOBAL_KEY } from "../config";
+import { BUILTIN_RULES } from "../config/rules";
 import {
   getSyncWithDefault,
   putSync,
@@ -84,7 +85,31 @@ export const trySyncAllSubRules = async ({ subrulesList }) => {
 };
 
 /**
+ * 把本仓库内置的站点规则合并到订阅规则列表前面。
+ * 内置规则只在首次安装时才写入订阅缓存，升级不会重新播种，
+ * 而 24 小时一次的上游同步又会用上游规则覆盖整个缓存，
+ * 所以只靠缓存时，本仓库的新增站点规则（如闲鱼 keepLineClamp）
+ * 在已安装的扩展上永远不会生效。这里在读取时合并：
+ * 内置规则排在最前面（规则按首个匹配生效，内置规则在
+ * pattern 冲突时获胜），上游里与内置规则 pattern 字符串
+ * 完全相同的条目去掉，避免同一站点出现两条重复规则。
+ * @param {Array<Object>} [subRules=[]] 上游订阅规则列表
+ * @returns {Array<Object>} 内置规则优先的合并后规则列表
+ */
+export const mergeBuiltinSubRules = (subRules = []) => {
+  const builtinPatterns = new Set(
+    BUILTIN_RULES.map((rule) => (rule.pattern || "").trim())
+  );
+  const upstream = (subRules || []).filter(
+    (rule) => !builtinPatterns.has((rule.pattern || "").trim())
+  );
+  return [...BUILTIN_RULES, ...upstream];
+};
+
+/**
  * 优先从本地缓存加载订阅规则，缓存不存在或为空时再发起网络同步。
+ * 返回的列表始终先合并本仓库内置规则（见 mergeBuiltinSubRules），
+ * 因此内置站点规则在升级后与上游同步覆盖缓存后都继续生效。
  * @param {string} url 订阅规则的 URL
  * @returns {Promise<Array<Object>>} 订阅规则数组，报错或为空时返回空数组 `[]`
  */
@@ -95,5 +120,5 @@ export const loadOrFetchSubRules = async (url) => {
     rules = await syncSubRules(url);
     await updateSyncDataCache(url);
   }
-  return rules || [];
+  return mergeBuiltinSubRules(rules || []);
 };
